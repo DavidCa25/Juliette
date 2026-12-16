@@ -248,7 +248,7 @@ export default function Disena() {
             <Star size={14} color="#fdf6ee" className="jl-star absolute right-[10%] top-[20%]" delay="1.3s" />
             <Star size={18} color="#fad9cd" className="jl-star absolute right-[14%] bottom-[16%]" delay="2.2s" />
             {surface.kind === 'tote' && (
-              <div className="absolute top-[4%] right-[5%] z-10 flex p-1 rounded-full bg-[#2a0a10]/40 backdrop-blur-sm" role="group" aria-label="Tipo de vista">
+              <div className="absolute top-[4%] right-[5%] z-10 flex p-1 rounded-full bg-[#2a0a10]/60" role="group" aria-label="Tipo de vista">
                 {[
                   { v: false, l: 'Plano' },
                   { v: true, l: '3D' },
