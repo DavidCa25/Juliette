@@ -130,6 +130,21 @@ export default function Disena() {
   // Con el estudio abierto, la vista 3D de atrás se apaga (no se ve y gastaría gráfica)
   const show3d = view3d && surface.kind === 'tote' && !studioOpen
   const designVersion = useMemo(() => designLook(design), [design])
+  // Con la tote elegida, la vista 3D se descarga y prepara en segundo plano cuando el navegador está libre:
+  // así el botón "3D" abre al instante. No se hace con ahorro de datos o conexiones lentas.
+  const isTote = surface.kind === 'tote'
+  useEffect(() => {
+    if (!isTote) return
+    const net = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
+    if (net?.saveData || /2g/.test(net?.effectiveType ?? '')) return
+    const run = () => preload3D()
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(run, { timeout: 5000 })
+      return () => window.cancelIdleCallback(id)
+    }
+    const t = window.setTimeout(run, 2500)
+    return () => window.clearTimeout(t)
+  }, [isTote])
   const strokeCount = design.strokes?.length ?? 0
   const hasTwoSides = surface.kind === 'tote' || surface.kind === 'agenda' || surface.kind === 'sudadera'
   const estimate =
