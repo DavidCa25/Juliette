@@ -294,7 +294,7 @@ export function PaintStudio({ open, onClose, design, setDesign, palette, surface
           <div className="relative h-full max-w-full" style={{ aspectRatio: '600 / 740' }}>
             {in3d ? (
               <>
-                <div aria-hidden="true" className={`absolute inset-0 transition-[opacity,visibility,filter] duration-500 ${ready3d ? 'opacity-0 invisible' : 'opacity-35 blur-[2px]'}`}>
+                <div aria-hidden="true" className={`absolute inset-0 transition-[opacity,visibility] duration-500 ${ready3d ? 'opacity-0 invisible' : 'opacity-30'}`}>
                   <ToteCanvas design={design} showPedestal={false} zoom />
                 </div>
                 <Vista3D kind={kind} surface={design.surface} getDesignSvg={getLayer} version={version} paint={full ? undefined : draw} onReady={setReady3d} />

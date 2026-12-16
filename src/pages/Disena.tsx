@@ -294,7 +294,7 @@ export default function Disena() {
         <div className="absolute inset-x-4 top-14 bottom-12 lg:top-24 lg:bottom-16 flex items-center justify-center">
           {/* La pieza se ajusta al alto disponible, conservando su proporción */}
           <div className="relative h-full max-w-full aspect-[600/740]">
-            <div aria-hidden={show3d && ready3d} className={`transition-[opacity,visibility,filter] duration-500 ${show3d && ready3d ? 'opacity-0 invisible' : loading3d ? 'opacity-35 blur-[2px]' : ''}`}>
+            <div aria-hidden={show3d && ready3d} className={`transition-[opacity,visibility] duration-500 ${show3d && ready3d ? 'opacity-0 invisible' : loading3d ? 'opacity-30' : ''}`}>
               <ToteCanvas ref={svgRef} design={design} />
             </div>
             {show3d && <Vista3D kind={surface.kind} getDesignSvg={getDesignSvg} version={designVersion} surface={design.surface} onReady={setReady3d} />}
