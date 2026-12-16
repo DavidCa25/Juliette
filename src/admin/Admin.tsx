@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { readJSON, writeJSON, money } from '../lib/format'
-import { Arrow, Star, btnPrimary } from '../components/ui'
+import { readJSON, writeJSON } from '../lib/format'
+import { Star, btnPrimary } from '../components/ui'
 import { api, authClient, slugify, type AdminContent, type AdminProduct, type Me } from './client'
-import { ProductEditor } from './ProductEditor'
+import { Productos } from './Productos'
+import { Escritorio } from './Escritorio'
 import { SettingsEditor } from './SettingsEditor'
 import { Stats } from './Stats'
 import { Newsletter } from './Newsletter'
@@ -11,12 +12,8 @@ import { Orders } from './Orders'
 import { Categories } from './Categories'
 import { categoryForType, readCategories } from '../data/categories'
 
-type Tab = 'resumen' | 'pedidos' | 'boletin' | 'productos' | 'categorias' | 'ajustes'
-type ProductSort = 'orden' | 'nuevas' | 'nombre' | 'precio'
 const today = () => new Date().toISOString().slice(0, 10)
 const DRAFT_KEY = 'jl-admin-draft-v1'
-const categoryLabel: Record<string, string> = { tote: 'Tote bag', prenda: 'Prenda', cuadro: 'Cuadro', agenda: 'Agenda', accesorio: 'Accesorio', hogar: 'Hogar', otro: 'Otra' }
-const statusLabel: Record<string, string> = { disponible: 'Disponible', 'bajo-pedido': 'Bajo pedido', agotado: 'Agotado' }
 
 function normalize(p: Partial<AdminProduct> & { slug: string }): AdminProduct {
   return {
@@ -114,20 +111,43 @@ function NoAccess({ email }: { email: string }) {
   )
 }
 
+type Tab = 'escritorio' | 'pedidos' | 'productos' | 'categorias' | 'boletin' | 'estadisticas' | 'ajustes'
+
+const ICON: Record<Tab, string> = {
+  escritorio: 'M3 11l9-7 9 7M5 10v10h14V10',
+  pedidos: 'M6 7h12l-1 13H7zM9 7a3 3 0 0 1 6 0',
+  productos: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  categorias: 'M4 6h16M4 12h16M4 18h10',
+  boletin: 'M3 5h18v14H3zM3 7l9 6 9-6',
+  estadisticas: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  ajustes: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2',
+}
+const LABEL: Record<Tab, string> = { escritorio: 'Escritorio', pedidos: 'Pedidos', productos: 'Productos', categorias: 'Categorías', boletin: 'Boletín', estadisticas: 'Estadísticas', ajustes: 'Ajustes' }
+const TABS = Object.keys(LABEL) as Tab[]
+
+function Icon({ d }: { d: string }) {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  )
+}
+
+/**
+ * Panel con la forma de un sitio que se edita (como WordPress): barra lateral con las secciones,
+ * Escritorio al entrar y los cambios como borrador hasta "Publicar cambios".
+ */
 function Dashboard({ me }: { me: Extract<Me, { signedIn: true }> }) {
   const [loaded, setLoaded] = useState<AdminContent | null>(null)
   const [draft, setDraft] = useState<AdminContent | null>(null)
   const [error, setError] = useState('')
-  const [tab, setTab] = useState<Tab>('resumen')
+  const [tab, setTab] = useState<Tab>('escritorio')
   const [editing, setEditing] = useState<string | null>(null)
   const [newSlugs, setNewSlugs] = useState<string[]>([])
   const [publishing, setPublishing] = useState(false)
   const [notice, setNotice] = useState('')
-  // Lista de productos: búsqueda, filtros y orden (pensado para cuando haya muchas piezas)
-  const [pq, setPq] = useState('')
   const [pCat, setPCat] = useState('')
-  const [pStatus, setPStatus] = useState('')
-  const [pSort, setPSort] = useState<ProductSort>('orden')
+  const [nuevos, setNuevos] = useState(0)
 
   const load = useCallback(async () => {
     setError('')
@@ -144,6 +164,11 @@ function Dashboard({ me }: { me: Extract<Me, { signedIn: true }> }) {
 
   useEffect(() => {
     load()
+    // Pedidos nuevos para el globito de la barra lateral
+    api
+      .orders({ status: 'nuevo' })
+      .then((r) => setNuevos(r.counts.find((c) => c.status === 'nuevo')?.n ?? r.orders.length))
+      .catch(() => setNuevos(0))
   }, [load])
 
   const dirty = useMemo(() => !!draft && !!loaded && JSON.stringify(draft) !== JSON.stringify(loaded), [draft, loaded])
@@ -163,43 +188,97 @@ function Dashboard({ me }: { me: Extract<Me, { signedIn: true }> }) {
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
 
+  const name = me.user.name?.split(' ')[0] || 'Julietté'
+  const goTab = (t: Tab) => {
+    setTab(t)
+    setEditing(null)
+    window.scrollTo({ top: 0 })
+  }
+
+  const sidebar = (
+    <aside className="hidden lg:flex flex-none w-[248px] sticky top-0 h-dvh bg-[#2a0a10] text-crema px-[14px] py-[22px] flex-col gap-1">
+      <Link to="/" className="flex items-center gap-[10px] px-3 pb-6 text-crema" aria-label="Ir a la tienda">
+        <img src="/media/isotipo_blanco_md.png" alt="" width={22} height={29} />
+        <b className="text-[16px] tracking-[2px]">JULIETTÉ</b>
+      </Link>
+      <nav aria-label="Secciones del panel" className="flex flex-col gap-1">
+        {TABS.map((t) => (
+          <button key={t} type="button" aria-current={tab === t ? 'page' : undefined} onClick={() => goTab(t)} className={`flex items-center gap-3 h-11 px-[14px] rounded-[12px] border-0 text-[14px] text-left cursor-pointer transition-colors ${tab === t ? 'bg-crema text-[#2a0a10] font-semibold' : 'bg-transparent text-[#f3e4dc] font-medium hover:bg-white/10'}`}>
+            <Icon d={ICON[t]} />
+            {LABEL[t]}
+            {t === 'pedidos' && nuevos > 0 && <span className="ml-auto min-w-[22px] h-[22px] px-[6px] rounded-full bg-rosa text-borgona text-[11px] font-bold flex items-center justify-center">{nuevos}</span>}
+          </button>
+        ))}
+      </nav>
+      <div className="mt-auto flex flex-col gap-3 px-1">
+        <a href="/" target="_blank" rel="noopener noreferrer" className="flex items-center justify-center gap-2 h-[42px] rounded-full border border-crema/35 text-crema text-[13px] font-semibold">Ver mi tienda ↗</a>
+        <div className="flex items-center gap-3 px-1">
+          {me.user.image ? <img src={me.user.image} alt="" width={34} height={34} className="rounded-full" referrerPolicy="no-referrer" /> : <span className="w-[34px] h-[34px] rounded-full bg-rosa text-borgona flex items-center justify-center font-bold">{name[0]}</span>}
+          <span className="flex-1 min-w-0 flex flex-col text-[12px]">
+            <b className="truncate">{me.user.name || name}</b>
+            <button type="button" onClick={() => authClient.signOut().then(() => window.location.reload())} className="self-start bg-transparent border-0 p-0 text-[#d9b8b2] text-[12px] cursor-pointer underline underline-offset-2">Salir</button>
+          </span>
+        </div>
+      </div>
+    </aside>
+  )
+
+  // En celular, las secciones van en una fila que se desliza bajo el encabezado
+  const mobileNav = (
+    <div className="lg:hidden sticky top-0 z-30 bg-[#2a0a10] text-crema">
+      <div className="flex items-center justify-between px-4 h-14">
+        <Link to="/" className="flex items-center gap-2 text-crema"><img src="/media/isotipo_blanco_md.png" alt="" width={18} height={24} /><b className="text-[14px] tracking-[2px]">JULIETTÉ</b></Link>
+        <button type="button" onClick={() => authClient.signOut().then(() => window.location.reload())} className="bg-transparent border-0 text-[#d9b8b2] text-[12px] underline cursor-pointer">Salir</button>
+      </div>
+      <nav aria-label="Secciones del panel" className="flex gap-1 overflow-x-auto px-3 pb-3">
+        {TABS.map((t) => (
+          <button key={t} type="button" aria-current={tab === t ? 'page' : undefined} onClick={() => goTab(t)} className={`flex-none flex items-center gap-2 h-10 px-4 rounded-full border-0 text-[13px] cursor-pointer ${tab === t ? 'bg-crema text-[#2a0a10] font-semibold' : 'bg-white/10 text-crema font-medium'}`}>
+            {LABEL[t]}
+            {t === 'pedidos' && nuevos > 0 && <span className="min-w-[20px] h-5 px-[5px] rounded-full bg-rosa text-borgona text-[11px] font-bold flex items-center justify-center">{nuevos}</span>}
+          </button>
+        ))}
+      </nav>
+    </div>
+  )
+
+  const frame = (content: React.ReactNode, bar: React.ReactNode = null) => (
+    <div className="min-h-dvh bg-[#f7eee6] text-borgona font-sans lg:flex">
+      {sidebar}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {mobileNav}
+        {bar}
+        <main className="flex-1 px-4 sm:px-8 lg:px-10 py-6 lg:py-8 max-w-[1240px] w-full">{content}</main>
+      </div>
+    </div>
+  )
+
   if (error) {
-    return (
+    return frame(
       <div className="flex flex-col gap-4 items-start">
         <h1 className="m-0 font-display font-light text-[44px]">No se pudo cargar el contenido</h1>
         <p className="m-0 text-[15px]">{error}</p>
         <button type="button" onClick={load} className={btnPrimary}>Reintentar</button>
-      </div>
+      </div>,
     )
   }
-  if (!draft) {
-    return <p className="text-[15px]" aria-busy="true">Cargando contenido…</p>
-  }
+  if (!draft) return frame(<p className="text-[15px]" aria-busy="true">Cargando tu tienda…</p>)
 
-  const byOrder = [...draft.products].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
   const cats = readCategories(draft.settings.categories)
-  const catName = (id: string) => cats.find((c) => c.id === id)?.name ?? 'Sin categoría'
-  const norm = (x: string) => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-  const products = byOrder
-    .filter((p) => (!pCat || p.section === pCat) && (!pStatus || p.status === pStatus) && (!pq.trim() || norm(`${p.name} ${p.code} ${p.short}`).includes(norm(pq.trim()))))
-    .sort((a, b) =>
-      pSort === 'nombre' ? a.name.localeCompare(b.name) : pSort === 'precio' ? (a.price ?? Infinity) - (b.price ?? Infinity) : pSort === 'nuevas' ? (b.added || '').localeCompare(a.added || '') : 0,
-    )
-  const filtering = !!(pq.trim() || pCat || pStatus)
+  const current = draft.products.find((p) => p.slug === editing) ?? null
 
-  /** Sube o baja una pieza en el orden del sitio (intercambia su lugar con la vecina de la lista). */
-  function moveProduct(slug: string, d: -1 | 1) {
-    const i = products.findIndex((p) => p.slug === slug)
-    const other = products[i + d]
+  /** Intercambia el lugar de una pieza con su vecina de la lista que se ve. */
+  function moveProduct(slug: string, d: -1 | 1, visible: string[]) {
+    if (!draft) return
+    const byOrder = [...draft.products].sort((a, b) => a.order - b.order || a.name.localeCompare(b.name))
+    const other = visible[visible.indexOf(slug) + d]
     if (!other) return
     // Se renumera todo de 10 en 10 para que el intercambio siempre tenga efecto
     const rank = new Map(byOrder.map((p, k) => [p.slug, (k + 1) * 10]))
     const a = rank.get(slug)!
-    rank.set(slug, rank.get(other.slug)!)
-    rank.set(other.slug, a)
+    rank.set(slug, rank.get(other)!)
+    rank.set(other, a)
     setDraft((x) => (x ? { ...x, products: x.products.map((p) => ({ ...p, order: rank.get(p.slug) ?? p.order })) } : x))
   }
-  const current = draft.products.find((p) => p.slug === editing) ?? null
 
   function updateProduct(p: AdminProduct) {
     if (!draft) return
@@ -218,10 +297,10 @@ function Dashboard({ me }: { me: Extract<Me, { signedIn: true }> }) {
     }
   }
 
-  function addProduct() {
+  function addProduct(section?: string, images: AdminProduct['images'] = []) {
     const slug = `pieza-${Date.now().toString(36)}`
     const maxOrder = Math.max(0, ...draft!.products.map((p) => p.order))
-    setDraft((d) => (d ? { ...d, products: [...d.products, normalize({ slug, order: maxOrder + 1, added: today(), section: pCat || undefined })] } : d))
+    setDraft((d) => (d ? { ...d, products: [...d.products, normalize({ slug, order: maxOrder + 10, added: today(), section, images })] } : d))
     setNewSlugs((s) => [...s, slug])
     setEditing(slug)
     setTab('productos')
@@ -250,7 +329,7 @@ function Dashboard({ me }: { me: Extract<Me, { signedIn: true }> }) {
       setLoaded(draft)
       setNewSlugs([])
       writeJSON(DRAFT_KEY, null)
-      setNotice(r.changed ? 'Publicado. El sitio se actualiza en uno o dos minutos.' : 'No había cambios por publicar.')
+      setNotice(r.changed ? 'Publicado. Tu tienda se actualiza en uno o dos minutos.' : 'No había cambios por publicar.')
     } catch (e) {
       setNotice((e as Error).message)
     } finally {
@@ -258,136 +337,85 @@ function Dashboard({ me }: { me: Extract<Me, { signedIn: true }> }) {
     }
   }
 
-  return (
-    <div className="flex flex-col gap-10 pb-28">
+  // Barra de publicación, como en un editor de sitios: borrador a la izquierda, "Publicar" a la derecha
+  const bar = (
+    <div className="sticky top-[104px] lg:top-0 z-20 bg-[#f7eee6]/95 backdrop-blur border-b border-[#efdcd3]">
+      <div className="max-w-[1240px] px-4 sm:px-8 lg:px-10 py-3 flex flex-wrap items-center justify-between gap-3">
+        <p aria-live="polite" className="m-0 text-[13px] text-vino flex items-center gap-2">
+          <span className={`w-2 h-2 rounded-full ${dirty ? 'bg-[#c9862b]' : 'bg-[#2f7a4a]'}`} aria-hidden="true" />
+          {notice || (dirty ? 'Tienes cambios en el borrador (guardados en este navegador).' : 'Todo está publicado en tu tienda.')}
+        </p>
+        <div className="flex items-center gap-4">
+          {dirty && (
+            <button type="button" onClick={() => { if (window.confirm('¿Descartar todos los cambios sin publicar?')) { setDraft(loaded); setNewSlugs([]); setEditing(null) } }} className="jl-link bg-transparent border-0 p-0 text-borgona text-[13px] font-semibold cursor-pointer">
+              Descartar
+            </button>
+          )}
+          <button type="button" onClick={publish} disabled={!dirty || publishing} className="min-h-[40px] px-5 rounded-full bg-borgona text-crema border-0 text-[13px] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+            {publishing ? 'Publicando…' : 'Publicar cambios'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+
+  const content = (
+    <div className="flex flex-col gap-6">
       {(!me.storage.files || !me.storage.github || !me.storage.db) && (
-        <div role="status" className="border border-borgona rounded-[18px] p-5 text-[14px] leading-[1.7]">
+        <div role="status" className="border border-borgona rounded-[18px] p-5 text-[14px] leading-[1.7] bg-[#fffaf5]">
           <strong>Configuración pendiente:</strong>{' '}
           {!me.storage.github && 'falta GITHUB_TOKEN (para publicar productos y ajustes). '}
           {!me.storage.files && 'falta configurar Cloudflare R2 (para subir fotos y videos). '}
           {!me.storage.db && 'falta conectar Neon (para pedidos y estadísticas).'}
         </div>
       )}
-
-      {!current && (
-        <>
-          <div className="flex flex-wrap items-end justify-between gap-6">
-            <div className="flex flex-col gap-3">
-              <p className="m-0 jl-eyebrow">Hola, {me.user.name?.split(' ')[0] || 'Julietté'}</p>
-              <h1 className="m-0 font-display font-light text-[clamp(44px,5vw,72px)] leading-[.95]">Tu <span className="italic">tienda</span></h1>
-            </div>
-            <button type="button" onClick={addProduct} className={btnPrimary}>Nueva pieza <Arrow /></button>
-          </div>
-
-          <div role="tablist" aria-label="Secciones" className="flex gap-1 border-b border-borgona/25 overflow-x-auto overflow-y-hidden">
-            {(['resumen', 'pedidos', 'boletin', 'productos', 'categorias', 'ajustes'] as const).map((t) => (
-              <button key={t} role="tab" type="button" aria-selected={tab === t} onClick={() => setTab(t)} className={`min-h-[48px] px-4 sm:px-5 bg-transparent border-0 border-b-2 text-borgona text-[14px] sm:text-[15px] font-semibold cursor-pointer -mb-px whitespace-nowrap ${tab === t ? 'border-borgona' : 'border-transparent opacity-60'}`}>
-                {t === 'resumen' ? 'Resumen' : t === 'pedidos' ? 'Pedidos' : t === 'boletin' ? 'Boletín' : t === 'productos' ? `Productos (${draft.products.length})` : t === 'categorias' ? 'Categorías' : 'Ajustes'}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-
-      {current ? (
-        <ProductEditor categories={cats} product={current} isNew={newSlugs.includes(current.slug)} onChange={updateProduct} onClose={() => setEditing(null)} onDelete={() => removeProduct(current.slug)} />
-      ) : tab === 'resumen' ? (
-        <Stats productNames={Object.fromEntries(draft.products.map((p) => [p.slug, p.name]))} />
-      ) : tab === 'pedidos' ? (
-        <Orders />
-      ) : tab === 'boletin' ? (
-        <Newsletter />
-      ) : tab === 'categorias' ? (
-        <Categories draft={draft} onChange={setDraft} onOpenProducts={(id) => { setPCat(id); setPq(''); setPStatus(''); setTab('productos') }} />
+      {tab === 'escritorio' ? (
+        <Escritorio
+          name={name}
+          draft={draft}
+          onChange={setDraft}
+          go={(to) => {
+            if (to.nueva) return addProduct()
+            goTab(to.tab)
+            if (to.producto) setEditing(to.producto)
+          }}
+        />
       ) : tab === 'productos' ? (
-        <div className="flex flex-col gap-5">
-        <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
-          <label className="flex flex-col gap-1 flex-[1_1_220px]">
-            <span className="jl-label">Buscar</span>
-            <input type="search" value={pq} onChange={(e) => setPq(e.target.value)} placeholder="Nombre o código" className="jl-field" />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="jl-label">Categoría</span>
-            <select value={pCat} onChange={(e) => setPCat(e.target.value)} className="jl-field cursor-pointer min-w-[180px]">
-              <option value="">Todas</option>
-              {cats.map((c) => (
-                <option key={c.id} value={c.id}>{c.name} ({draft.products.filter((p) => p.section === c.id).length})</option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="jl-label">Estado</span>
-            <select value={pStatus} onChange={(e) => setPStatus(e.target.value)} className="jl-field cursor-pointer min-w-[150px]">
-              <option value="">Todos</option>
-              {Object.entries(statusLabel).map(([v, l]) => (
-                <option key={v} value={v}>{l}</option>
-              ))}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="jl-label">Ordenar</span>
-            <select value={pSort} onChange={(e) => setPSort(e.target.value as ProductSort)} className="jl-field cursor-pointer min-w-[170px]">
-              <option value="orden">Orden del sitio</option>
-              <option value="nuevas">Más nuevas</option>
-              <option value="nombre">Nombre</option>
-              <option value="precio">Precio</option>
-            </select>
-          </label>
-        </div>
-        <p className="m-0 text-[13px]">
-          {filtering ? `${products.length} de ${draft.products.length} piezas` : `${draft.products.length} piezas`}
-          {pSort === 'orden' ? ' · Usa ↑ ↓ para cambiar el orden en el sitio.' : ''}
-          {filtering && (
-            <>
-              {' · '}
-              <button type="button" onClick={() => { setPq(''); setPCat(''); setPStatus('') }} className="jl-link bg-transparent border-0 p-0 text-borgona text-[13px] font-semibold cursor-pointer">Quitar filtros</button>
-            </>
-          )}
-        </p>
-        <ul className="m-0 p-0 list-none flex flex-col border-b border-borgona">
-          {products.map((p, i) => (
-            <li key={p.slug} className="flex items-stretch border-t border-borgona">
-              {pSort === 'orden' && (
-                <span className="flex flex-col justify-center gap-1 pr-2">
-                  <button type="button" disabled={i === 0} onClick={() => moveProduct(p.slug, -1)} aria-label={`Subir ${p.name}`} className="w-9 h-9 rounded-full border border-borgona/25 bg-transparent text-borgona text-[13px] cursor-pointer disabled:opacity-25">↑</button>
-                  <button type="button" disabled={i === products.length - 1} onClick={() => moveProduct(p.slug, 1)} aria-label={`Bajar ${p.name}`} className="w-9 h-9 rounded-full border border-borgona/25 bg-transparent text-borgona text-[13px] cursor-pointer disabled:opacity-25">↓</button>
-                </span>
-              )}
-              <button type="button" onClick={() => setEditing(p.slug)} className="jl-opt flex-1 min-w-0 flex items-center gap-5 py-4 px-2 bg-transparent border-0 text-borgona text-left cursor-pointer">
-                <span className="w-[56px] h-[70px] flex-none rounded-t-full overflow-hidden bg-vino">{p.images[0] && <img src={p.images[0].src} alt="" className="w-full h-full object-cover" />}</span>
-                <span className="flex-1 min-w-0 flex flex-col gap-1">
-                  <span className="font-display text-[28px] leading-none truncate">{p.name || 'Sin nombre'}</span>
-                  <span className="text-[13px]">{catName(p.section)} · {categoryLabel[p.category] ?? p.category} · {statusLabel[p.status] ?? p.status}{p.featured ? ' · En el inicio' : ''}</span>
-                </span>
-                <span className="hidden sm:inline text-[14px] font-semibold">{money(p.price, 'Por confirmar')}</span>
-                <span aria-hidden="true" className="text-[18px]">→</span>
-              </button>
-            </li>
-          ))}
-          {products.length === 0 && <li className="py-10 text-center text-[15px] border-t border-borgona">{filtering ? 'Ninguna pieza coincide con estos filtros.' : 'Aún no hay piezas. Crea la primera.'}</li>}
-        </ul>
-        </div>
+        <Productos
+          products={draft.products}
+          categories={cats}
+          editing={current}
+          isNew={(slug) => newSlugs.includes(slug)}
+          onEdit={setEditing}
+          onChange={updateProduct}
+          onAdd={addProduct}
+          onDelete={removeProduct}
+          onMove={moveProduct}
+          initialCategory={pCat}
+        />
+      ) : tab === 'pedidos' ? (
+        <Seccion titulo="Pedidos"><Orders /></Seccion>
+      ) : tab === 'boletin' ? (
+        <Seccion titulo="Boletín"><Newsletter /></Seccion>
+      ) : tab === 'estadisticas' ? (
+        <Seccion titulo="Estadísticas"><Stats productNames={Object.fromEntries(draft.products.map((p) => [p.slug, p.name]))} /></Seccion>
+      ) : tab === 'categorias' ? (
+        <Seccion titulo="Categorías"><Categories draft={draft} onChange={setDraft} onOpenProducts={(id) => { setPCat(id); goTab('productos') }} /></Seccion>
       ) : (
-        <SettingsEditor settings={draft.settings} onChange={(s) => setDraft((d) => (d ? { ...d, settings: s } : d))} />
+        <Seccion titulo="Ajustes"><SettingsEditor settings={draft.settings} onChange={(s) => setDraft((d) => (d ? { ...d, settings: s } : d))} /></Seccion>
       )}
+    </div>
+  )
 
-      {(dirty || notice || editing || tab === 'productos' || tab === 'categorias' || tab === 'ajustes') && (
-      <div className="fixed left-0 right-0 bottom-0 z-40 bg-crema/95 backdrop-blur border-t border-borgona">
-        <div className="max-w-[1200px] mx-auto px-5 sm:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
-          <p aria-live="polite" className="m-0 text-[14px]">{notice || (dirty ? 'Tienes cambios sin publicar (se guardan en este navegador).' : 'Todo está publicado.')}</p>
-          <div className="flex items-center gap-5">
-            {dirty && (
-              <button type="button" onClick={() => { if (window.confirm('¿Descartar todos los cambios sin publicar?')) { setDraft(loaded); setNewSlugs([]); setEditing(null) } }} className="jl-link bg-transparent border-0 p-0 text-borgona text-[14px] font-semibold cursor-pointer">
-                Descartar
-              </button>
-            )}
-            <button type="button" onClick={publish} disabled={!dirty || publishing} className={`${btnPrimary} min-h-[50px]`}>
-              {publishing ? 'Publicando…' : 'Publicar cambios'}
-            </button>
-          </div>
-        </div>
-      </div>
-      )}
+  return frame(content, bar)
+}
+
+/** Encabezado común de las secciones que todavía usan sus propias pantallas. */
+function Seccion({ titulo, children }: { titulo: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-6">
+      <h1 className="m-0 font-display font-normal text-[clamp(36px,4vw,46px)] leading-none">{titulo}</h1>
+      {children}
     </div>
   )
 }
@@ -417,5 +445,5 @@ export default function Admin() {
   if (!me) return <Shell><p className="text-[15px]" aria-busy="true">Cargando…</p></Shell>
   if (!me.signedIn) return <Shell><Login error={error} /></Shell>
   if (!me.isAdmin) return <Shell me={me}><NoAccess email={me.user.email} /></Shell>
-  return <Shell me={me}><Dashboard me={me} /></Shell>
+  return <Dashboard me={me} />
 }
