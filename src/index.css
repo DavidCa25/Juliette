@@ -122,6 +122,10 @@
   /* Carga del 3D: un punto recorre el anillo de avance y el isotipo respira */
   .jl-orbit { transform-origin: 50% 50%; animation: jl-orbit 2.4s linear infinite; }
   .jl-breathe { animation: jl-breathe 2.2s ease-in-out infinite; }
+  /* Editor del panel: los textos que se pueden escribir encima se marcan al pasar el cursor */
+  .jl-editable { cursor: text; border-radius: 4px; outline: 1.5px dashed transparent; outline-offset: 4px; transition: outline-color .2s; }
+  .jl-editable:hover { outline-color: rgba(194, 59, 78, .55); }
+  .jl-editable:focus { outline: 2px solid #c23b4e; }
   .jl-studio { background: radial-gradient(ellipse 60% 55% at 50% 40%, #7a3a41 0%, #5f272d 60%, #4d1d23 100%); }
 
   .jl-range { accent-color: var(--color-borgona); height: 28px; cursor: pointer; }

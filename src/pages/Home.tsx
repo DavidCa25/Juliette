@@ -2,10 +2,11 @@ import { Link } from 'react-router-dom'
 import { showcaseVideos, site } from '../config/site'
 import { useFeatured } from '../lib/catalog'
 import { usePageMeta } from '../lib/usePageMeta'
-import { money } from '../lib/format'
+import { desde, metaPieza } from '../lib/format'
 import { Arrow, AutoVideo, Star, btnLight, btnPrimary, container } from '../components/ui'
 import { ProductCard } from '../components/home/ProductCard'
 import { ProcesoComparador } from '../components/home/ProcesoComparador'
+import { EditableSection, T, lines, useHome, type SectionId } from '../lib/homeContent'
 
 function RotatingBadge({ size = 168 }: { size?: number }) {
   return (
@@ -22,40 +23,26 @@ function RotatingBadge({ size = 168 }: { size?: number }) {
 }
 
 function Hero() {
+  const { texts, media } = useHome()
   return (
     <section id="inicio" className={`${container} pt-[clamp(20px,4vw,56px)] pb-[clamp(56px,8vw,120px)] flex flex-wrap items-center gap-[clamp(32px,6vw,96px)]`}>
       <div className="flex-[1_1_520px] min-w-0 flex flex-col gap-[26px] sm:gap-8">
         <p className="jl-fade m-0 flex items-center gap-[14px] text-[11px] sm:text-[13px] tracking-[3px] sm:tracking-[4px] uppercase font-semibold">
           <span className="w-8 sm:w-11 h-px bg-borgona" />
-          Colección 01 · Tote bags
+          <T k="portada.eyebrow" />
         </p>
-        <h1 className="m-0 font-display font-light text-[clamp(68px,9.4vw,150px)] leading-[.9] tracking-[-2px]">
-          <span className="jl-word">
-            <span style={{ animationDelay: '.05s' }}>Romance</span>
-          </span>
-          <br />
-          <span className="jl-word">
-            <span className="italic" style={{ animationDelay: '.2s' }}>
-              hecho
-            </span>
-          </span>{' '}
-          <span className="jl-word">
-            <span style={{ animationDelay: '.35s' }}>arte.</span>
-          </span>
-        </h1>
-        <p className="jl-fade m-0 max-w-[470px] text-[16px] sm:text-[18px] leading-[1.7]" style={{ animationDelay: '.5s' }}>
-          Piezas pintadas a mano que convierten objetos cotidianos en arte personal. Ninguna es exactamente igual a otra.
-        </p>
+        <T k="portada.titulo" as="h1" words className="m-0 font-display font-light text-[clamp(68px,9.4vw,150px)] leading-[.9] tracking-[-2px]" />
+        <T k="portada.texto" as="p" className="jl-fade m-0 max-w-[470px] text-[16px] sm:text-[18px] leading-[1.7]" style={{ animationDelay: '.5s' }} />
         <div className="jl-fade flex items-center gap-8 flex-wrap" style={{ animationDelay: '.65s' }}>
           <Link to="/#coleccion" className={`${btnPrimary} w-full sm:w-auto`}>
-            Ver la colección <Arrow />
+            <T k="portada.boton" /> <Arrow />
           </Link>
           <Link to="/design" className="jl-link mx-auto sm:mx-0 text-[15px] font-semibold">
-            Diseña la tuya
+            <T k="portada.enlace" />
           </Link>
         </div>
         <div className="jl-fade hidden sm:flex gap-7 flex-wrap pt-3 text-[13px] font-medium" style={{ animationDelay: '.8s' }}>
-          {['Pintado a mano', 'Pieza única', 'Guía de cuidados incluida'].map((t) => (
+          {lines(texts['portada.sellos']).map((t) => (
             <span key={t} className="inline-flex items-center gap-[10px]">
               <Star color="#82001a" />
               {t}
@@ -67,7 +54,7 @@ function Hero() {
       <div className="flex-[1_1_420px] min-w-0 relative flex justify-center pt-[30px] pb-10">
         <div className="jl-stripes absolute top-0 right-[4%] w-[62%] h-[88%] rounded-t-full opacity-90" aria-hidden="true" />
         <div className="jl-fade relative w-[min(440px,86%)] aspect-[440/600] rounded-t-full rounded-b-[24px] overflow-hidden bg-vino" style={{ animationDelay: '.3s' }}>
-          <AutoVideo src="/media/polillas_totebag.mp4" poster="/media/still_polillas.webp" label="Tote bag Polillas pintada a mano, girando sobre un pedestal" />
+          <AutoVideo src={media['portada.video']} poster={media['portada.poster']} label="Pieza pintada a mano, girando sobre un pedestal" />
         </div>
         <RotatingBadge />
         <Star size={26} color="#82001a" className="jl-star absolute right-[2%] top-[12%]" />
@@ -77,9 +64,8 @@ function Hero() {
   )
 }
 
-const marqueeItems = ['Romance hecho arte', 'Piezas pintadas a mano', 'Diseñado para tu historia', 'El arte también se lleva contigo']
-
 function MarqueeBand() {
+  const marqueeItems = lines(useHome().texts['cinta.frases'])
   const group = (
     <span className="inline-flex items-center gap-7 sm:gap-12 pr-7 sm:pr-12">
       {marqueeItems.map((t) => (
@@ -105,16 +91,13 @@ function Collection() {
     <section id="coleccion" className={`${container} pt-[clamp(72px,10vw,150px)] pb-[clamp(40px,5vw,80px)] scroll-mt-6`}>
       <div className="flex flex-wrap justify-between items-end gap-8 mb-[clamp(40px,5vw,72px)]">
         <div className="flex flex-col gap-[18px]">
-          <p className="m-0 jl-eyebrow text-rosa">Colección</p>
-          <h2 className="m-0 font-display font-light text-[clamp(48px,6vw,92px)] leading-[.95]">
-            Tote bags <span className="italic">pintadas</span>
-            <br />a mano
-          </h2>
+          <T k="coleccion.eyebrow" as="p" className="m-0 jl-eyebrow text-rosa" />
+          <T k="coleccion.titulo" as="h2" className="m-0 font-display font-light text-[clamp(48px,6vw,92px)] leading-[.95]" />
         </div>
         <div className="max-w-[380px] flex flex-col gap-[18px]">
-          <p className="m-0 text-[16px] leading-[1.7] text-rosa">Lona de algodón intervenida a mano, con diseños propios y piezas a medida. Cada modelo indica medidas, técnica y tiempo de elaboración.</p>
+          <T k="coleccion.texto" as="p" className="m-0 text-[16px] leading-[1.7] text-rosa" />
           <Link className="jl-link self-start text-[14px] font-semibold" to="/coleccion">
-            Ver toda la colección
+            <T k="coleccion.enlace" />
           </Link>
         </div>
       </div>
@@ -128,9 +111,9 @@ function Collection() {
             </div>
           ))}
         {featuredProducts?.map((p, i) => (
-          <ProductCard key={p.slug} to={`/producto/${p.slug}`} image={p.cover} alt={`${p.name}, pieza pintada a mano`} name={p.name} meta={p.short} price={p.price} status={p.status} offset={i === 1 ? 'mt-0 sm:mt-[clamp(0px,8vw,120px)]' : ''} />
+          <ProductCard key={p.slug} to={`/producto/${p.slug}`} image={p.cover} alt={`${p.name}, pieza pintada a mano`} name={p.name} meta={metaPieza(p.short)} price={p.price} status={p.status} offset={i === 1 ? 'mt-0 sm:mt-[clamp(0px,8vw,120px)]' : ''} />
         ))}
-        <ProductCard to="/design" image="/media/still_snoopy.webp" alt="Tote bag personalizada sobre pedestal, fondo borgoña" name="A tu medida" meta="Tu idea, con boceto previo" price={null} priceNote={`Desde ${money(site.customFrom)}`} status="bajo-pedido" offset="mt-0 sm:mt-[clamp(0px,3.5vw,50px)]" />
+        <ProductCard to="/design" image="/media/still_snoopy.webp" alt="Tote bag personalizada sobre pedestal, fondo borgoña" name="A tu medida" meta="Tu idea, con boceto previo" price={null} priceNote={desde(site.customFrom)} status="bajo-pedido" offset="mt-0 sm:mt-[clamp(0px,3.5vw,50px)]" />
       </div>
     </section>
   )
@@ -143,15 +126,15 @@ function Videos() {
     <section id="videos" aria-labelledby="jl-videos-t" className={`${container} pt-[clamp(40px,8vw,120px)] pb-[clamp(72px,10vw,150px)]`}>
       <div className="flex flex-wrap justify-between items-end gap-8 mb-[clamp(28px,4vw,56px)]">
         <div className="flex flex-col gap-[18px]">
-          <p className="m-0 jl-eyebrow text-rosa">En movimiento</p>
+          <T k="videos.eyebrow" as="p" className="m-0 jl-eyebrow text-rosa" />
           <h2 id="jl-videos-t" className="m-0 font-display font-light text-[clamp(48px,6vw,92px)] leading-[.95]">
-            Piezas <span className="italic">en video</span>
+            <T k="videos.titulo" />
           </h2>
         </div>
         <div className="max-w-[380px] flex flex-col gap-[18px]">
-          <p className="m-0 text-[16px] leading-[1.7] text-rosa">Una selección de las piezas más recientes, para ver el trazo, la textura y el detalle desde todos los ángulos.</p>
+          <T k="videos.texto" as="p" className="m-0 text-[16px] leading-[1.7] text-rosa" />
           <a className="jl-link self-start text-[14px] font-semibold" href={site.instagram.url} target="_blank" rel="noopener noreferrer">
-            Ver más en Instagram
+            <T k="videos.enlace" />
           </a>
         </div>
       </div>
@@ -183,22 +166,16 @@ function Videos() {
   )
 }
 
-const pasos = ['Envíanos tu idea por mensaje', 'Recibe una propuesta de boceto', `Confirma con anticipo de [${site.depositPercent}%]`, `Pintado y entregado en ${site.leadDays.custom} días`]
+const pasos = ['Envíanos tu idea por mensaje', 'Recibe una propuesta de boceto', site.depositPercent > 0 ? `Confirma con anticipo de ${site.depositPercent}%` : 'Confirma tu pedido con un anticipo', `Pintado y entregado en ${site.leadDays.custom} días`]
 
 function Personaliza() {
   return (
     <section id="personaliza" className="bg-borgona text-crema relative scroll-mt-6">
       <div className={`${container} py-[clamp(72px,10vw,150px)] flex flex-wrap gap-[clamp(48px,7vw,120px)] items-center`}>
         <div className="flex-[1.2_1_520px] min-w-0 flex flex-col gap-7 sm:gap-10">
-          <p className="m-0 jl-eyebrow text-rosa">Personaliza</p>
-          <h2 className="m-0 font-display font-light text-[clamp(52px,6.6vw,104px)] leading-[.92]">
-            Diseñado para
-            <br />
-            <span className="italic">tu historia.</span>
-          </h2>
-          <p className="m-0 max-w-[520px] text-[15px] sm:text-[17px] leading-[1.75] text-rosa">
-            Un recuerdo, un nombre, una canción o un motivo que te represente. Lo convertimos en una pieza pintada a mano, con boceto previo y entrega con guía de cuidados.
-          </p>
+          <T k="personaliza.eyebrow" as="p" className="m-0 jl-eyebrow text-rosa" />
+          <T k="personaliza.titulo" as="h2" className="m-0 font-display font-light text-[clamp(52px,6.6vw,104px)] leading-[.92]" />
+          <T k="personaliza.texto" as="p" className="m-0 max-w-[520px] text-[15px] sm:text-[17px] leading-[1.75] text-rosa" />
           <div className="grid grid-cols-1 sm:grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-0 sm:gap-x-8 sm:gap-y-7">
             {pasos.map((t, i) => (
               <div key={t} className="flex flex-row sm:flex-col items-baseline sm:items-start gap-5 sm:gap-3 border-t border-crema/35 py-4 sm:pb-0 sm:pt-[18px]">
@@ -208,7 +185,7 @@ function Personaliza() {
             ))}
           </div>
           <Link to="/design" className={`${btnLight} self-stretch sm:self-start`}>
-            Iniciar un pedido personalizado <Arrow />
+            <T k="personaliza.boton" /> <Arrow />
           </Link>
         </div>
         <div className="hidden sm:flex flex-[1_1_340px] min-w-0 justify-center relative">
@@ -235,29 +212,22 @@ function Manifiesto() {
       <Star size={34} color="#82001a" className="jl-star absolute left-[12%] top-[22%] hidden sm:block" />
       <Star size={20} color="#82001a" className="jl-star absolute right-[14%] bottom-[26%] hidden sm:block" delay="1.2s" />
       <div className="max-w-[980px] mx-auto flex flex-col items-center gap-[26px] sm:gap-10">
-        <p className="m-0 jl-eyebrow">Manifiesto</p>
-        <p className="m-0 font-display font-light text-[clamp(36px,4.6vw,68px)] leading-[1.12]">
-          Creemos que lo cotidiano también puede ser <span className="italic">extraordinario.</span> Que un objeto puede guardar una historia, una emoción o un recuerdo.
-        </p>
-        <p className="m-0 max-w-[640px] text-[15px] sm:text-[16px] leading-[1.8]">
-          Julietté nace de un nombre que los padres de su fundadora alguna vez desearon darle. Hoy ese nombre encuentra su lugar en un proyecto creativo: piezas pintadas a mano para crear, compartir y acompañar nuevas historias.
-        </p>
-        <p className="m-0 font-display italic text-[26px] sm:text-[30px]">Con cariño, Julietté</p>
+        <T k="manifiesto.eyebrow" as="p" className="m-0 jl-eyebrow" />
+        <T k="manifiesto.cita" as="p" className="m-0 font-display font-light text-[clamp(36px,4.6vw,68px)] leading-[1.12]" />
+        <T k="manifiesto.texto" as="p" className="m-0 max-w-[640px] text-[15px] sm:text-[16px] leading-[1.8]" />
+        <T k="manifiesto.firma" as="p" className="m-0 font-display italic text-[26px] sm:text-[30px]" />
       </div>
     </section>
   )
 }
 
-const superficies = ['Chamarras y prendas', 'Estuches y accesorios', 'Lienzos y cerámica']
-
 function Superficies() {
+  const superficies = lines(useHome().texts['superficies.lista'])
   return (
     <section className={`${container} pt-[clamp(72px,10vw,150px)] pb-[clamp(56px,7vw,100px)]`}>
       <div className="flex flex-wrap justify-between items-end gap-6 mb-10">
-        <h2 className="m-0 font-display font-light text-[clamp(44px,5vw,76px)] leading-[.95]">
-          Nuevas <span className="italic">superficies</span>
-        </h2>
-        <p className="m-0 max-w-[360px] text-[15px] leading-[1.7]">El catálogo crecerá una superficie a la vez, siempre pintada a mano. Escríbenos si quieres ser de las primeras personas en recibirlas.</p>
+        <T k="superficies.titulo" as="h2" className="m-0 font-display font-light text-[clamp(44px,5vw,76px)] leading-[.95]" />
+        <T k="superficies.texto" as="p" className="m-0 max-w-[360px] text-[15px] leading-[1.7]" />
       </div>
       <div className="flex flex-col border-b border-borgona">
         {superficies.map((s) => (
@@ -274,18 +244,13 @@ function Superficies() {
   )
 }
 
-const cuidados = ['Lavar al revés con agua fría', 'No usar cloro', 'Evitar frotar el diseño', 'Lavar con colores similares', 'Secar al aire', 'Planchar al revés']
-
 export function Cuidados() {
+  const cuidados = lines(useHome().texts['cuidados.lista'])
   return (
     <section id="cuidados" className={`${container} pt-[clamp(40px,6vw,80px)] pb-[clamp(72px,10vw,150px)] flex flex-wrap gap-[clamp(32px,6vw,96px)] scroll-mt-6`}>
       <div className="flex-[1_1_320px] min-w-0 flex flex-col gap-[22px]">
-        <p className="m-0 jl-eyebrow">Cuidados</p>
-        <h2 className="m-0 font-display font-light text-[clamp(44px,5vw,76px)] leading-[.95]">
-          Para que dure
-          <br />
-          <span className="italic">muchas historias</span>
-        </h2>
+        <T k="cuidados.eyebrow" as="p" className="m-0 jl-eyebrow" />
+        <T k="cuidados.titulo" as="h2" className="m-0 font-display font-light text-[clamp(44px,5vw,76px)] leading-[.95]" />
       </div>
       <div className="flex-[1.4_1_520px] min-w-0 grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-x-10 content-start">
         {cuidados.map((c, i) => (
@@ -299,21 +264,32 @@ export function Cuidados() {
   )
 }
 
+const BLOCKS: Record<SectionId, () => React.ReactNode> = {
+  portada: () => <Hero />,
+  cinta: () => <MarqueeBand />,
+  // Colección y videos comparten el fondo vino: cada una lo lleva para poder moverlas por separado
+  coleccion: () => <div className="bg-vino text-crema"><Collection /></div>,
+  videos: () => <div className="bg-vino text-crema"><Videos /></div>,
+  personaliza: () => <Personaliza />,
+  proceso: () => <Proceso />,
+  manifiesto: () => <Manifiesto />,
+  superficies: () => <Superficies />,
+  cuidados: () => <Cuidados />,
+}
+
 export default function Home() {
   usePageMeta('', 'Tote bags y piezas pintadas a mano y personalizadas. Romance hecho arte.')
+  // El orden y las secciones ocultas se eligen en el panel ("Editar el sitio")
+  const { order, hidden, editing } = useHome()
   return (
     <>
-      <Hero />
-      <MarqueeBand />
-      <div className="bg-vino text-crema">
-        <Collection />
-        <Videos />
-      </div>
-      <Personaliza />
-      <Proceso />
-      <Manifiesto />
-      <Superficies />
-      <Cuidados />
+      {order
+        .filter((id) => !hidden.includes(id) || editing)
+        .map((id) => (
+          <EditableSection key={id} id={id}>
+            {editing && hidden.includes(id) ? <div className="opacity-35 grayscale">{BLOCKS[id]()}</div> : BLOCKS[id]()}
+          </EditableSection>
+        ))}
     </>
   )
 }

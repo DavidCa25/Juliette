@@ -4,6 +4,7 @@ import { AnnouncementBar, Header } from './Header'
 import { Footer } from './Footer'
 import { CartDrawer } from './CartDrawer'
 import { CookieBanner } from './CookieBanner'
+import { isHomeEditor } from '../../lib/homeContent'
 import { track } from '../../lib/analytics'
 
 /** Lleva al inicio al cambiar de página o a la sección indicada con #ancla. */
@@ -53,7 +54,8 @@ export function Layout() {
       </main>
       <Footer />
       <CartDrawer />
-      <CookieBanner />
+      {/* Dentro del editor del panel no se pide consentimiento: es la dueña viendo su sitio */}
+      {!isHomeEditor() && <CookieBanner />}
     </div>
   )
 }

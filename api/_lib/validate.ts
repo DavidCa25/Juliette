@@ -118,5 +118,22 @@ export function cleanSettings(s: Record<string, unknown>) {
         return { id: cleanSlug(x.id || name).slice(0, 60), name, description: str(x.description, 280), cover: media(x.cover), hidden: x.hidden === true }
       })
       .filter((c, i, all) => c.id && c.name && all.findIndex((y) => y.id === c.id) === i),
+    home: cleanHome(o(s.home)),
+  }
+}
+
+/**
+ * Textos y secciones del inicio que se editan en "Editar el sitio". El sitio ignora las claves que no conoce,
+ * así que aquí basta con limitar la forma y el tamaño.
+ */
+function cleanHome(h: Record<string, unknown>) {
+  const key = (k: string) => /^[a-z]{2,20}\.[a-z]{2,20}$/.test(k)
+  const ids = (v: unknown) => (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === 'string' && /^[a-z]{2,20}$/.test(x)).slice(0, 20)
+  const entries = (v: unknown) => Object.entries(v && typeof v === 'object' ? (v as Record<string, unknown>) : {}).filter(([k]) => key(k)).slice(0, 80)
+  return {
+    order: ids(h.order),
+    hidden: ids(h.hidden),
+    texts: Object.fromEntries(entries(h.texts).map(([k, v]) => [k, str(v, 1200)]).filter(([, v]) => v)),
+    media: Object.fromEntries(entries(h.media).map(([k, v]) => [k, media(v)]).filter(([, v]) => v)),
   }
 }
