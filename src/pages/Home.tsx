@@ -5,7 +5,7 @@ import { usePageMeta } from '../lib/usePageMeta'
 import { money } from '../lib/format'
 import { Arrow, AutoVideo, Star, btnLight, btnPrimary, container } from '../components/ui'
 import { ProductCard } from '../components/home/ProductCard'
-import { ProcesoArte } from '../components/home/ProcesoArte'
+import { ProcesoComparador } from '../components/home/ProcesoComparador'
 
 function RotatingBadge({ size = 168 }: { size?: number }) {
   return (
@@ -221,36 +221,10 @@ function Personaliza() {
   )
 }
 
-const procesoPasos = [
-  { n: '1', t: 'Boceto', d: 'Idea, composición y paleta antes de tocar la tela.' },
-  { n: '2', t: 'Pintura a mano', d: 'Capas de pintura textil, trazo por trazo.' },
-  { n: '3', t: 'Revisión y entrega', d: 'Fijado, control de calidad y presentación con tarjetas.' },
-]
-
 function Proceso() {
   return (
     <section id="proceso" className={`${container} py-[clamp(72px,10vw,150px)] scroll-mt-6`}>
-      <div className="flex flex-wrap gap-[clamp(40px,6vw,96px)] items-end">
-        <ProcesoArte />
-        <div className="flex-[1_1_380px] min-w-0 flex flex-col gap-9">
-          <p className="m-0 jl-eyebrow">Proceso</p>
-          <h2 className="m-0 font-display font-light text-[clamp(46px,5.2vw,80px)] leading-[.95]">
-            Del boceto
-            <br />a la <span className="italic">pieza</span>
-          </h2>
-          <div className="flex flex-col">
-            {procesoPasos.map((p, i) => (
-              <div key={p.n} className={`flex gap-7 items-baseline py-[22px] border-t border-borgona ${i === procesoPasos.length - 1 ? 'border-b' : ''}`}>
-                <span className="jl-outline font-display text-[64px] leading-[.8]">{p.n}</span>
-                <div className="flex flex-col gap-[6px]">
-                  <span className="font-semibold text-[17px]">{p.t}</span>
-                  <span className="text-[14px] leading-[1.6]">{p.d}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
+      <ProcesoComparador />
     </section>
   )
 }
