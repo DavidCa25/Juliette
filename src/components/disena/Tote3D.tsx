@@ -644,7 +644,7 @@ export default function Tote3D({ kind, surface, getDesignSvg, version, paint, on
         </p>
       )}
       {status === 'listo' && (
-        <p className="pointer-events-none absolute left-0 right-0 bottom-3 m-0 text-center text-crema/80 text-[12px] tracking-[1.5px] uppercase font-semibold">
+        <p className="pointer-events-none absolute left-1/2 -translate-x-1/2 -bottom-1 m-0 whitespace-nowrap text-center text-crema/80 text-[11px] sm:text-[12px] tracking-[1.5px] uppercase font-semibold">
           {paint ? 'Pinta sobre el frente · arrastra el fondo para girarla' : 'Arrastra para girarla'}
         </p>
       )}
