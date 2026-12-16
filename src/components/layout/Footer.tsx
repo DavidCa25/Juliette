@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { site } from '../../config/site'
 import { useConsent } from '../../state/consent'
 import { whatsappUrl } from '../../lib/whatsapp'
+import { pendiente } from '../../lib/format'
 
 function Newsletter() {
   const [email, setEmail] = useState('')
@@ -92,9 +93,12 @@ export function Footer() {
             <a className="jl-link self-start" href={site.instagram.url} target="_blank" rel="noopener noreferrer">
               Instagram {site.instagram.handle}
             </a>
-            <a className="jl-link self-start" href={site.tiktok.url} target="_blank" rel="noopener noreferrer">
-              TikTok {site.tiktok.handle}
-            </a>
+            {/* Sin usuario de TikTok configurado, el enlace no aparece */}
+            {!pendiente(site.tiktok.handle) && site.tiktok.url.replace(/\/+$/, '') !== 'https://tiktok.com' && (
+              <a className="jl-link self-start" href={site.tiktok.url} target="_blank" rel="noopener noreferrer">
+                TikTok {site.tiktok.handle}
+              </a>
+            )}
           </div>
           <div className="flex flex-col gap-[14px] text-[15px]">
             <span className="text-[12px] tracking-[2px] uppercase font-semibold text-rosa">Información</span>

@@ -57,7 +57,7 @@ export const site = {
   freeShippingFrom: s.freeShippingFrom ?? null,
   /** Días hábiles para enviar una pieza lista tras el pago */
   readyShipDays: s.readyShipDays,
-  /** Precio "desde" de una pieza a medida. null = se muestra [PRECIO] */
+  /** Precio "desde" de una pieza a medida. null = se muestra "Cotiza tu idea" */
   customFrom: s.customFrom ?? null,
   /** Fecha del próximo lanzamiento, como texto (ej. "Diciembre 2026") */
   nextDrop: s.nextDrop,

@@ -35,7 +35,8 @@ export function ProductCard({
           <span className="text-[13px] text-rosa">{meta}</span>
         </div>
         <div className="flex flex-col items-end gap-[6px]">
-          <span className="text-[17px] font-semibold">{priceNote ?? money(price)}</span>
+          {/* Sin precio configurado se ve una invitación ("Consultar precio", "Cotiza tu idea"), más ligera que un precio */}
+          <span className={price === null ? 'text-[14px] font-semibold text-rosa underline underline-offset-4 decoration-rosa/50' : 'text-[17px] font-semibold'}>{priceNote ?? money(price)}</span>
           <span className="inline-flex items-center gap-2 text-[12px] tracking-[1px] uppercase font-semibold">
             <Dot light filled={status === 'disponible'} />
             {label}
