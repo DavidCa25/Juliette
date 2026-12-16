@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { customPricing, site } from '../config/site'
@@ -11,11 +11,8 @@ import { useCart } from '../state/cart'
 import { MotifArt, ToteCanvas, shrinkImage, svgToPng } from '../components/disena/ToteCanvas'
 import { PaintStudio } from '../components/disena/PaintStudio'
 
-// La vista 3D (three.js + modelo) solo se descarga si el cliente la abre
-const Tote3D = lazy(() => import('../components/disena/Tote3D'))
-const preload3D = () => {
-  import('../components/disena/Tote3D').then((m) => m.preload('tote')).catch(() => undefined)
-}
+// La vista 3D (three.js + modelo) se descarga aparte: en segundo plano o al abrirla
+import { Vista3D, preload3D } from '../components/disena/Vista3D'
 import { Arrow, Star, btnPrimary, container } from '../components/ui'
 import { Aviso, AvisoOpciones, agendaNotes, fitCopy } from '../components/Aviso'
 
@@ -69,6 +66,8 @@ export default function Disena() {
   // Estudio de pintura a mano (ventana a pantalla completa)
   const [studioOpen, setStudioOpen] = useState(false)
   const [view3d, setView3d] = useState(false)
+  // La vista plana se queda a la vista hasta que el 3D ya se ve (nunca un recuadro vacío mientras carga)
+  const [ready3d, setReady3d] = useState(false)
   const designRef = useRef<SVGSVGElement>(null)
   const getDesignSvg = useCallback(() => designRef.current, [])
   const [busy, setBusy] = useState(false)
@@ -130,6 +129,9 @@ export default function Disena() {
   // Con el estudio abierto, la vista 3D de atrás se apaga (no se ve y gastaría gráfica)
   const show3d = view3d && surface.kind === 'tote' && !studioOpen
   const designVersion = useMemo(() => designLook(design), [design])
+  useEffect(() => {
+    if (!show3d) setReady3d(false)
+  }, [show3d])
   // Con la tote elegida, la vista 3D se descarga y prepara en segundo plano cuando el navegador está libre:
   // así el botón "3D" abre al instante. No se hace con ahorro de datos o conexiones lentas.
   const isTote = surface.kind === 'tote'
@@ -288,14 +290,10 @@ export default function Disena() {
               </div>
             )}
             <div className="relative max-w-[520px] mx-auto">
-              <div className={show3d ? 'invisible' : undefined}>
+              <div aria-hidden={show3d && ready3d} className={`transition-[opacity,visibility] duration-500 ${show3d && ready3d ? 'opacity-0 invisible' : ''}`}>
                 <ToteCanvas ref={svgRef} design={design} />
               </div>
-              {show3d && (
-                <Suspense fallback={<p className="absolute inset-0 m-0 flex items-center justify-center text-crema text-[13px] tracking-[2px] uppercase font-semibold">Cargando 3D…</p>}>
-                  <Tote3D kind={surface.kind} getDesignSvg={getDesignSvg} version={designVersion} surface={design.surface} />
-                </Suspense>
-              )}
+              {show3d && <Vista3D kind={surface.kind} getDesignSvg={getDesignSvg} version={designVersion} surface={design.surface} onReady={setReady3d} />}
             </div>
             {show3d && (
               <div className="hidden" aria-hidden="true">

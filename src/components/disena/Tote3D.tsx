@@ -19,6 +19,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { DecalGeometry } from 'three/examples/jsm/geometries/DecalGeometry.js'
 import type { Stroke } from '../../data/design'
+import { progress3D } from './progress3d'
 import { DESIGN_BOX, serializeWithFonts, type DrawTool } from './ToteCanvas'
 
 /** Modelo 3D de cada tipo de pieza. Para agregar otra pieza basta con sumar su archivo aquí. */
@@ -51,7 +52,10 @@ function prepare(kind: string): Promise<Prepared> {
   if (!p) {
     const loader = new GLTFLoader()
     loader.setMeshoptDecoder(MeshoptDecoder)
-    p = loader.loadAsync(url).then(async (gltf) => {
+    // Si el servidor no informa el tamaño (descarga comprimida), se usa el peso aproximado del modelo
+    const onProgress = (e: ProgressEvent) => progress3D.set(0.15 + 0.65 * Math.min(1, e.loaded / (e.total || 400_000)))
+    p = loader.loadAsync(url, onProgress).then(async (gltf) => {
+      progress3D.set(0.8)
       await idle()
       const root = gltf.scene
       let mesh: THREE.Mesh | null = null
@@ -81,9 +85,13 @@ function prepare(kind: string): Promise<Prepared> {
       const decalCenter = new THREE.Vector3(0, bottom + bodyH * 0.5, frontZ)
       await idle()
       const decalGeo = new DecalGeometry(frontPatch(m, decalCenter, decalW, decalH), decalCenter, new THREE.Euler(0, 0, 0), new THREE.Vector3(decalW, decalH, size.z * 1.2))
+      progress3D.set(0.88)
       return { scene: root, size, frontZ, decalGeo, decalCenter, decalW, decalH }
     })
-    p.catch(() => cache.delete(url))
+    p.catch(() => {
+      cache.delete(url)
+      progress3D.reset()
+    })
     cache.set(url, p)
   }
   return p
@@ -190,14 +198,19 @@ type Props = {
   version: string
   /** Si se pasa, se puede pintar sobre la pieza (los trazos usan las mismas herramientas del estudio). */
   paint?: DrawTool
+  /** Avisa cuando la vista está lista (o falló) para que quien la muestra quite la vista previa y el aviso de carga. */
+  onStatus?: (s: 'cargando' | 'listo' | 'error') => void
 }
 
-export default function Tote3D({ kind, surface, getDesignSvg, version, paint }: Props) {
+export default function Tote3D({ kind, surface, getDesignSvg, version, paint, onStatus }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const api = useRef<{ applyDesign: (c: HTMLCanvasElement) => void; tint: (hex: string) => void } | null>(null)
   const paintRef = useRef<DrawTool | undefined>(paint)
   paintRef.current = paint
   const [status, setStatus] = useState<'cargando' | 'listo' | 'error'>('cargando')
+  const onStatusRef = useRef(onStatus)
+  onStatusRef.current = onStatus
+  useEffect(() => onStatusRef.current?.(status), [status])
   const painting = !!paint
 
   useEffect(() => {
@@ -625,8 +638,11 @@ export default function Tote3D({ kind, surface, getDesignSvg, version, paint }: 
   return (
     <div className="absolute inset-0">
       <div ref={host} className={`absolute inset-0 ${paint ? 'cursor-crosshair' : 'cursor-grab active:cursor-grabbing'}`} aria-label={paint ? 'Pinta directo sobre la pieza en 3D. Arrastra fuera de la pieza para girarla.' : 'Vista 3D de tu pieza. Arrastra para girarla.'} role="img" />
-      {status === 'cargando' && <p className="absolute inset-0 m-0 flex items-center justify-center text-crema text-[13px] tracking-[2px] uppercase font-semibold">Cargando 3D…</p>}
-      {status === 'error' && <p className="absolute inset-0 m-0 flex items-center justify-center text-center px-8 text-crema text-[14px]">Tu navegador no puede mostrar la vista 3D. Usa la vista plana.</p>}
+      {status === 'error' && (
+        <p role="status" className="pointer-events-none absolute left-4 right-4 bottom-[6%] m-0 mx-auto w-fit max-w-full px-5 py-3 rounded-full bg-crema text-borgona text-center text-[13px] font-semibold">
+          Tu navegador no puede mostrar la vista 3D. Te dejamos la vista plana.
+        </p>
+      )}
       {status === 'listo' && (
         <p className="pointer-events-none absolute left-0 right-0 bottom-3 m-0 text-center text-crema/80 text-[12px] tracking-[1.5px] uppercase font-semibold">
           {paint ? 'Pinta sobre el frente · arrastra el fondo para girarla' : 'Arrastra para girarla'}

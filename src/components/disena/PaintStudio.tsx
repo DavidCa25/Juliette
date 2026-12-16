@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Aviso } from '../Aviso'
 import { MAX_POINTS, designLook, type BrushId, type Design, type Stroke } from '../../data/design'
@@ -6,10 +6,7 @@ import { ToteCanvas, type DrawTool } from './ToteCanvas'
 import { PaintDefs, StickerArt, StrokesLayer, brushes, stickers, swatches } from './paint'
 import { normalize, useStickerCategory, useStickerIndex } from './stickerLibrary'
 
-const Tote3D = lazy(() => import('./Tote3D'))
-const preload3D = () => {
-  import('./Tote3D').then((m) => m.preload('tote')).catch(() => undefined)
-}
+import { Vista3D, preload3D } from './Vista3D'
 
 type Tools = Omit<DrawTool, 'onAdd'>
 
@@ -80,6 +77,11 @@ export function PaintStudio({ open, onClose, design, setDesign, palette, surface
   const [view, setView] = useState<'plano' | '3d'>('plano')
   const can3d = kind === 'tote'
   const in3d = view === '3d' && can3d
+  // Mientras el 3D carga se ve la vista plana (sin pintar) para que el lienzo nunca quede vacío
+  const [ready3d, setReady3d] = useState(false)
+  useEffect(() => {
+    if (!in3d) setReady3d(false)
+  }, [in3d])
   const layerRef = useRef<SVGSVGElement>(null)
   const getLayer = useCallback(() => layerRef.current, [])
   const version = useMemo(() => designLook(design), [design])
@@ -291,9 +293,12 @@ export function PaintStudio({ open, onClose, design, setDesign, palette, surface
           )}
           <div className="relative h-full max-w-full" style={{ aspectRatio: '600 / 740' }}>
             {in3d ? (
-              <Suspense fallback={<p className="absolute inset-0 m-0 flex items-center justify-center text-crema text-[13px] tracking-[2px] uppercase font-semibold">Cargando 3D…</p>}>
-                <Tote3D kind={kind} surface={design.surface} getDesignSvg={getLayer} version={version} paint={full ? undefined : draw} />
-              </Suspense>
+              <>
+                <div aria-hidden="true" className={`absolute inset-0 transition-[opacity,visibility] duration-500 ${ready3d ? 'opacity-0 invisible' : ''}`}>
+                  <ToteCanvas design={design} showPedestal={false} zoom />
+                </div>
+                <Vista3D kind={kind} surface={design.surface} getDesignSvg={getLayer} version={version} paint={full ? undefined : draw} onReady={setReady3d} />
+              </>
             ) : (
               <ToteCanvas design={design} draw={full ? undefined : draw} showPedestal={false} zoom />
             )}
