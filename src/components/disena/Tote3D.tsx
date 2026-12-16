@@ -328,10 +328,12 @@ export default function Tote3D({ kind, surface, getDesignSvg, version, paint, on
         renderer.render(scene, camera)
         dirty = false
       }
-      // Sigue animando solo mientras gira sola o la inercia del arrastre se está deteniendo
+      // Sigue animando solo mientras gira sola o la inercia del arrastre se está deteniendo.
+      // Ojo: controls.update() avisa 'change', que ya pudo pedir el siguiente cuadro; pedir otro aquí duplicaba
+      // los cuadros en cada vuelta (2, 4, 8…) y era lo que trababa el giro.
       if (moved || controls.autoRotate) {
         last = now
-        raf = requestAnimationFrame(frame)
+        if (!raf) raf = requestAnimationFrame(frame)
       } else last = 0
     }
     const invalidate = () => {
