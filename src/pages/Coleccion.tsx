@@ -3,7 +3,7 @@ import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom'
 import { products, type Product } from '../data/products'
 import { categoryForType } from '../data/categories'
 import { usePageMeta } from '../lib/usePageMeta'
-import { money } from '../lib/format'
+import { desde, metaPieza } from '../lib/format'
 import { shopCategories, site } from '../config/site'
 import { ProductCard } from '../components/home/ProductCard'
 import { Arrow, btnLight, container } from '../components/ui'
@@ -170,14 +170,14 @@ export default function Coleccion() {
                 image={p.cover}
                 alt={`${p.name}, pieza pintada a mano`}
                 name={p.name}
-                meta={p.short || shopCategories.find((c) => c.id === p.section)?.name || ''}
+                meta={metaPieza(p.short) || shopCategories.find((c) => c.id === p.section)?.name || ''}
                 price={p.price}
                 status={p.status}
                 offset={i % 3 === 1 ? 'mt-0 sm:mt-[clamp(0px,8vw,120px)]' : i % 3 === 2 ? 'mt-0 sm:mt-[clamp(0px,3.5vw,50px)]' : ''}
               />
             ))}
             {rest === 0 && !q.trim() && (
-              <ProductCard to="/design" image="/media/still_snoopy.webp" alt="Pieza personalizada sobre pedestal" name="A tu medida" meta="Tote, prenda, cuadro o agenda" price={null} priceNote={`Desde ${money(site.customFrom)}`} status="bajo-pedido" />
+              <ProductCard to="/design" image="/media/still_snoopy.webp" alt="Pieza personalizada sobre pedestal" name="A tu medida" meta="Tote, prenda, cuadro o agenda" price={null} priceNote={desde(site.customFrom)} status="bajo-pedido" />
             )}
           </div>
         )}

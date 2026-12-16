@@ -88,7 +88,7 @@ type RawProduct = {
 
 const commonOptions: ProductOption[] = [
   { id: 'sin', label: 'Como en la foto', sub: 'Diseño de colección', extra: 0, extraLabel: 'Incluido' },
-  { id: 'nombre', label: 'Con nombre o frase', sub: 'Agregamos tu texto a mano', extra: null, extraLabel: '+ [PRECIO]', needsIdea: true },
+  { id: 'nombre', label: 'Con nombre o frase', sub: 'Agregamos tu texto a mano', extra: null, extraLabel: 'Se cotiza', needsIdea: true },
   { id: 'medida', label: 'Diseño a medida', sub: 'Boceto previo y un ajuste', extra: null, extraLabel: 'Cotizar', needsIdea: true },
 ]
 

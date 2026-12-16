@@ -666,7 +666,7 @@ export default function Disena() {
                   <span className="font-semibold">{estimate === null ? 'Se cotiza con tu boceto' : `Desde ${money(estimate)}`}</span>
                 </div>
                 <p className="m-0 text-[13px] leading-[1.7]">
-                  Tiempo de elaboración: {site.leadDays.custom} días hábiles tras aprobar el boceto. Para iniciar se solicita un anticipo de [{site.depositPercent}%]. Consulta los <Link to="/terminos" className="underline underline-offset-4">términos</Link> y la <Link to="/reembolsos" className="underline underline-offset-4">política de cambios</Link> para piezas personalizadas.
+                  Tiempo de elaboración: {site.leadDays.custom} días hábiles tras aprobar el boceto. Para iniciar se solicita {site.depositPercent > 0 ? `un anticipo de ${site.depositPercent}%` : 'un anticipo'}. Consulta los <Link to="/terminos" className="underline underline-offset-4">términos</Link> y la <Link to="/reembolsos" className="underline underline-offset-4">política de cambios</Link> para piezas personalizadas.
                 </p>
                 <div className="flex flex-col gap-4">
                   <button type="button" onClick={addToCart} disabled={busy} className={`${btnPrimary} w-full min-h-[60px]`}>

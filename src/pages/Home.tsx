@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { showcaseVideos, site } from '../config/site'
 import { useFeatured } from '../lib/catalog'
 import { usePageMeta } from '../lib/usePageMeta'
-import { money } from '../lib/format'
+import { desde, metaPieza } from '../lib/format'
 import { Arrow, AutoVideo, Star, btnLight, btnPrimary, container } from '../components/ui'
 import { ProductCard } from '../components/home/ProductCard'
 import { ProcesoComparador } from '../components/home/ProcesoComparador'
@@ -128,9 +128,9 @@ function Collection() {
             </div>
           ))}
         {featuredProducts?.map((p, i) => (
-          <ProductCard key={p.slug} to={`/producto/${p.slug}`} image={p.cover} alt={`${p.name}, pieza pintada a mano`} name={p.name} meta={p.short} price={p.price} status={p.status} offset={i === 1 ? 'mt-0 sm:mt-[clamp(0px,8vw,120px)]' : ''} />
+          <ProductCard key={p.slug} to={`/producto/${p.slug}`} image={p.cover} alt={`${p.name}, pieza pintada a mano`} name={p.name} meta={metaPieza(p.short)} price={p.price} status={p.status} offset={i === 1 ? 'mt-0 sm:mt-[clamp(0px,8vw,120px)]' : ''} />
         ))}
-        <ProductCard to="/design" image="/media/still_snoopy.webp" alt="Tote bag personalizada sobre pedestal, fondo borgoña" name="A tu medida" meta="Tu idea, con boceto previo" price={null} priceNote={`Desde ${money(site.customFrom)}`} status="bajo-pedido" offset="mt-0 sm:mt-[clamp(0px,3.5vw,50px)]" />
+        <ProductCard to="/design" image="/media/still_snoopy.webp" alt="Tote bag personalizada sobre pedestal, fondo borgoña" name="A tu medida" meta="Tu idea, con boceto previo" price={null} priceNote={desde(site.customFrom)} status="bajo-pedido" offset="mt-0 sm:mt-[clamp(0px,3.5vw,50px)]" />
       </div>
     </section>
   )
@@ -183,7 +183,7 @@ function Videos() {
   )
 }
 
-const pasos = ['Envíanos tu idea por mensaje', 'Recibe una propuesta de boceto', `Confirma con anticipo de [${site.depositPercent}%]`, `Pintado y entregado en ${site.leadDays.custom} días`]
+const pasos = ['Envíanos tu idea por mensaje', 'Recibe una propuesta de boceto', site.depositPercent > 0 ? `Confirma con anticipo de ${site.depositPercent}%` : 'Confirma tu pedido con un anticipo', `Pintado y entregado en ${site.leadDays.custom} días`]
 
 function Personaliza() {
   return (

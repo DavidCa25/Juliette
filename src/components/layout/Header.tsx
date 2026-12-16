@@ -37,7 +37,7 @@ function CartButton() {
 export function AnnouncementBar() {
   return (
     <div className="bg-borgona text-crema px-5 py-[11px] text-center text-[10px] sm:text-[12px] tracking-[2px] sm:tracking-[3px] uppercase font-medium">
-      Pedidos personalizados abiertos<span className="hidden sm:inline"> · Cupo de [{site.weeklySlots}] piezas por semana</span>
+      Pedidos personalizados abiertos<span className="hidden sm:inline"> · {site.weeklySlots > 0 ? `Cupo de ${site.weeklySlots} piezas por semana` : 'Cupo limitado cada semana'}</span>
     </div>
   )
 }

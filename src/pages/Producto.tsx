@@ -3,7 +3,7 @@ import { track } from '../lib/analytics'
 import { Link, useParams } from 'react-router-dom'
 import { getProduct, products } from '../data/products'
 import { shopCategories, site } from '../config/site'
-import { money } from '../lib/format'
+import { desde, money, pendiente } from '../lib/format'
 import { openWhatsApp } from '../lib/whatsapp'
 import { usePageMeta } from '../lib/usePageMeta'
 import { useCart } from '../state/cart'
@@ -41,12 +41,12 @@ export default function Producto() {
   const option = product.options.find((o) => o.id === opt)!
   const media = product.media[img]
   const unitPrice = product.price === null || option.extra === null ? null : product.price + option.extra
-  const priceText = opt === 'sin' ? money(product.price) : opt === 'nombre' ? `${money(product.price)} + personalización` : 'Precio según diseño'
+  const priceText = opt === 'sin' ? money(product.price) : opt === 'nombre' ? (product.price === null ? money(null) : `${money(product.price)} + personalización`) : 'Precio según diseño'
   const firstImage = product.cover
   const panels = [
-    { id: 'detalles', title: 'Detalles', body: `Medidas: ${product.dimensions}\nMaterial: ${product.material}\nTécnica: ${product.technique}` },
+    { id: 'detalles', title: 'Detalles', body: [['Medidas', product.dimensions], ['Material', product.material], ['Técnica', product.technique]].filter(([, v]) => !pendiente(v)).map(([k, v]) => `${k}: ${v}`).join('\n') || 'Pintada a mano, pieza única.' },
     { id: 'cuidados', title: 'Cuidados', body: 'Lavar al revés con agua fría · no usar cloro · evitar frotar el diseño · lavar con colores similares · secar al aire · planchar al revés.' },
-    { id: 'entrega', title: 'Entrega y pedidos', body: `Envíos a ${site.shippingZone} y entrega local en ${site.pickupPoint}.\nPersonalizados: anticipo de [${site.depositPercent}%] para iniciar el boceto.` },
+    { id: 'entrega', title: 'Entrega y pedidos', body: `Envíos a ${site.shippingZone} y entrega local en ${site.pickupPoint}.\nPersonalizados: ${site.depositPercent > 0 ? `anticipo de ${site.depositPercent}%` : 'un anticipo'} para iniciar el boceto.` },
   ]
 
   const needsSize = product.sizes.length > 0
@@ -317,7 +317,7 @@ export default function Producto() {
         <div className="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-[clamp(24px,3vw,44px)]">
           <Link to="/design" className="flex flex-col gap-[18px]">
             <div className="jl-zoom aspect-[4/5] rounded-b-full bg-vino"><img src="/media/still_snoopy.webp" alt="Pieza personalizada sobre pedestal" loading="lazy" className="w-full h-full object-cover block" /></div>
-            <div className="flex justify-between gap-3 border-t border-borgona pt-[14px]"><span className="font-display text-[30px] leading-none">A tu medida</span><span className="text-[15px] font-semibold">Desde {money(site.customFrom)}</span></div>
+            <div className="flex justify-between gap-3 border-t border-borgona pt-[14px]"><span className="font-display text-[30px] leading-none">A tu medida</span><span className="text-[15px] font-semibold">{desde(site.customFrom)}</span></div>
           </Link>
           {related.map((p) => (
             <Link key={p.slug} to={`/producto/${p.slug}`} className="flex flex-col gap-[18px]">
@@ -329,7 +329,7 @@ export default function Producto() {
             <div className="jl-stripes aspect-[4/5] rounded-full flex items-center justify-center">
               <div className="w-1/2 aspect-square rounded-full bg-crema flex items-center justify-center"><img src="/media/isotipo_burdeos_sm.png" alt="" className="w-[44%] h-auto block" /></div>
             </div>
-            <div className="flex justify-between gap-3 border-t border-borgona pt-[14px]"><span className="font-display text-[30px] leading-none">Próximo diseño</span><span className="text-[15px] font-semibold">{site.nextDrop}</span></div>
+            <div className="flex justify-between gap-3 border-t border-borgona pt-[14px]"><span className="font-display text-[30px] leading-none">Próximo diseño</span><span className="text-[15px] font-semibold">{pendiente(site.nextDrop) ? 'Muy pronto' : site.nextDrop}</span></div>
           </div>
         </div>
       </section>

@@ -3,10 +3,12 @@ import { Link } from 'react-router-dom'
 import { site } from '../config/site'
 import { useConsent } from '../state/consent'
 import { usePageMeta } from '../lib/usePageMeta'
-import { money } from '../lib/format'
+import { money, pendiente } from '../lib/format'
 import { container } from '../components/ui'
 
 const L = site.legal
+/** Los datos fiscales se muestran solo cuando están completos; mientras, el texto los omite sin dejar corchetes. */
+const datosFiscales = !pendiente(L.owner) && !pendiente(L.address) && !pendiente(L.taxId)
 
 function LegalPage({ eyebrow, title, intro, children }: { eyebrow: string; title: ReactNode; intro?: string; children: ReactNode }) {
   return (
@@ -18,7 +20,7 @@ function LegalPage({ eyebrow, title, intro, children }: { eyebrow: string; title
         <p className="mt-4 mb-0 text-[13px]">Última actualización: {L.updated}</p>
         <div className="jl-prose mt-6 border-t border-borgona pt-2">{children}</div>
         <p className="mt-12 text-[13px] leading-[1.7] border-t border-borgona/40 pt-6">
-          ¿Dudas? Escríbenos a {site.email} o por WhatsApp {site.whatsappDisplay}. Este texto es una base que debe revisarse con asesoría legal según el país de operación ({L.country}).
+          ¿Dudas? Escríbenos a {site.email} o por WhatsApp {site.whatsappDisplay}. Este texto es una base que debe revisarse con asesoría legal según el país de operación{pendiente(L.country) ? '' : ` (${L.country})`}.
         </p>
       </div>
     </article>
@@ -30,7 +32,7 @@ export function Terminos() {
   return (
     <LegalPage eyebrow="Legal" title={<>Términos y <span className="italic">condiciones</span></>} intro="Estas condiciones regulan el uso del sitio y la compra de piezas Julietté. Al hacer un pedido aceptas lo que se describe aquí.">
       <h2>1. Quiénes somos</h2>
-      <p>Julietté es una marca de piezas pintadas a mano operada por {L.owner}, con domicilio en {L.address} e identificación fiscal {L.taxId}.</p>
+      <p>{datosFiscales ? `Julietté es una marca de piezas pintadas a mano operada por ${L.owner}, con domicilio en ${L.address} e identificación fiscal ${L.taxId}.` : 'Julietté es una marca de piezas pintadas a mano.'}</p>
       <h2>2. Naturaleza de las piezas</h2>
       <p>Cada pieza se pinta a mano. Las variaciones de trazo, tono y acabado respecto a las fotografías o a la vista previa del diseñador son parte de su carácter artesanal y no se consideran defectos. Las fotografías y vistas previas son ilustrativas.</p>
       <h2>3. Pedidos</h2>
@@ -41,7 +43,7 @@ export function Terminos() {
       </ul>
       <h2>4. Piezas personalizadas</h2>
       <ul>
-        <li>Para iniciar una pieza personalizada se solicita un anticipo de [{site.depositPercent}%], que da inicio al boceto.</li>
+        <li>Para iniciar una pieza personalizada se solicita {site.depositPercent > 0 ? `un anticipo de ${site.depositPercent}%` : 'un anticipo'}, que da inicio al boceto.</li>
         <li>El boceto incluye un ajuste sin costo. Cambios adicionales pueden tener un costo extra que se informará antes de aplicarlos.</li>
         <li>La pieza se pinta solo después de que apruebes el boceto. El tiempo de elaboración ({site.leadDays.custom} días hábiles) corre a partir de esa aprobación.</li>
         <li>Al solicitar una personalización confirmas que tienes derecho a usar los textos, imágenes o referencias que nos envías. No reproducimos logotipos ni marcas registradas de terceros para su venta.</li>
@@ -59,7 +61,7 @@ export function Terminos() {
       <h2>9. Uso del sitio</h2>
       <p>Te comprometes a usar el sitio de buena fe. Podemos actualizar contenidos, precios y estas condiciones; la versión vigente es la publicada en esta página.</p>
       <h2>10. Legislación aplicable</h2>
-      <p>Estos términos se rigen por las leyes de {L.country}. Cualquier controversia se intentará resolver primero de forma directa y amistosa.</p>
+      <p>Estos términos se rigen por las leyes {pendiente(L.country) ? 'aplicables' : `de ${L.country}`}. Cualquier controversia se intentará resolver primero de forma directa y amistosa.</p>
     </LegalPage>
   )
 }
@@ -76,7 +78,7 @@ export function Reembolsos() {
       <h2>Piezas personalizadas</h2>
       <ul>
         <li>Por estar hechas especialmente para ti, no aceptan cambios ni reembolsos una vez aprobado el boceto, salvo defecto de fabricación.</li>
-        <li>Si cancelas antes de aprobar el boceto, reembolsamos el anticipo menos el valor del trabajo de diseño realizado ({site.policy.designFee}).</li>
+        <li>Si cancelas antes de aprobar el boceto, reembolsamos el anticipo menos el valor del trabajo de diseño realizado{pendiente(site.policy.designFee) ? '' : ` (${site.policy.designFee})`}.</li>
         <li>Las variaciones propias de la pintura a mano no se consideran defecto.</li>
       </ul>
       <h2>Defectos o daños en el envío</h2>
@@ -96,7 +98,7 @@ export function Privacidad() {
   return (
     <LegalPage eyebrow="Legal" title={<>Aviso de <span className="italic">privacidad</span></>} intro="Cuidamos tus datos con el mismo cariño con el que pintamos cada pieza.">
       <h2>Responsable</h2>
-      <p>{L.owner}, con domicilio en {L.address}, es responsable del tratamiento de tus datos personales.</p>
+      <p>{datosFiscales ? `${L.owner}, con domicilio en ${L.address}, es responsable` : 'Julietté es responsable'} del tratamiento de tus datos personales.</p>
       <h2>Datos que recabamos</h2>
       <ul>
         <li>Identificación y contacto: nombre, teléfono y correo electrónico.</li>
@@ -173,7 +175,7 @@ export function Envios() {
 
 const faqs = [
   { q: '¿Cada pieza es realmente única?', a: 'Sí. Todas se pintan a mano, por lo que ninguna es exactamente igual a otra, incluso dentro del mismo diseño.' },
-  { q: '¿Cómo funciona un pedido personalizado?', a: `Creas tu idea en "Diseña la tuya" o nos escribes. Te enviamos un boceto, lo ajustamos una vez si lo necesitas y, al aprobarlo con un anticipo de [${site.depositPercent}%], lo pintamos.` },
+  { q: '¿Cómo funciona un pedido personalizado?', a: `Creas tu idea en "Diseña la tuya" o nos escribes. Te enviamos un boceto, lo ajustamos una vez si lo necesitas y, al aprobarlo con ${site.depositPercent > 0 ? `un anticipo de ${site.depositPercent}%` : 'un anticipo'}, lo pintamos.` },
   { q: '¿Cuánto tarda mi pieza?', a: `Las piezas listas se envían en pocos días. Las personalizadas toman ${site.leadDays.custom} días hábiles tras aprobar el boceto.` },
   { q: '¿Puedo lavar mi tote?', a: 'Sí: al revés, con agua fría, sin cloro y sin frotar el diseño. Seca al aire y plancha al revés.' },
   { q: '¿Pueden pintar logotipos de marcas o artistas?', a: 'No reproducimos logotipos registrados para su venta. Podemos crear una ilustración original inspirada en lo que te gusta.' },
