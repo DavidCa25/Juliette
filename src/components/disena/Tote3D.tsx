@@ -208,6 +208,17 @@ export default function Tote3D({ kind, surface, getDesignSvg, version, paint, on
   const paintRef = useRef<DrawTool | undefined>(paint)
   paintRef.current = paint
   const [status, setStatus] = useState<'cargando' | 'listo' | 'error'>('cargando')
+  // Lo necesario para dejar la pieza terminada (color y diseño) antes de mostrarla
+  const getSvgRef = useRef(getDesignSvg)
+  getSvgRef.current = getDesignSvg
+  const versionRef = useRef(version)
+  versionRef.current = version
+  const surfaceRef = useRef(surface)
+  surfaceRef.current = surface
+  /** Versión del diseño que ya está estampada: evita volver a estamparla justo al aparecer. */
+  const stamped = useRef<string | null>(null)
+  // "Arrastra para girarla" se va en cuanto el cliente la gira (o a los pocos segundos): la pieza ocupa casi todo el recuadro
+  const [hint, setHint] = useState(true)
   const onStatusRef = useRef(onStatus)
   onStatusRef.current = onStatus
   useEffect(() => onStatusRef.current?.(status), [status])
@@ -226,8 +237,9 @@ export default function Tote3D({ kind, surface, getDesignSvg, version, paint, on
       setStatus('error')
       return
     }
-    // Hasta 2× en pantallas de alta densidad (más no se distingue y cuesta el doble); baja sola si el equipo no alcanza
-    const maxRatio = Math.min(2, dpr)
+    // Hasta 1.5× en pantallas de alta densidad: con el suavizado de bordes ya se ve nítido, y 2× cuesta casi el doble
+    // en un lienzo de este tamaño. Baja sola a 1× si el equipo no alcanza
+    const maxRatio = Math.min(1.5, dpr)
     let ratio = maxRatio
     renderer.setPixelRatio(ratio)
     renderer.outputColorSpace = THREE.SRGBColorSpace
@@ -247,10 +259,14 @@ export default function Tote3D({ kind, surface, getDesignSvg, version, paint, on
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04, 0.1, 100, { size: 64 }).texture
     pmrem.dispose()
     scene.environment = envTex
-    scene.environmentIntensity = 0.9
-    const key = new THREE.DirectionalLight(0xffffff, 1.5)
-    key.position.set(0.6, 1.2, 1.4)
-    scene.add(key, new THREE.HemisphereLight(0xfff4ea, 0x5f272d, 0.55))
+    // Luz suave y casi de frente, con un relleno del otro lado: la textura del modelo ya trae sus propias sombras,
+    // así que una luz lateral fuerte "quema" un costado de la tela
+    scene.environmentIntensity = 0.75
+    const key = new THREE.DirectionalLight(0xffffff, 0.95)
+    key.position.set(0.25, 1.1, 1.6)
+    const fill = new THREE.DirectionalLight(0xfff1e8, 0.35)
+    fill.position.set(-1, 0.4, 0.9)
+    scene.add(key, fill, new THREE.HemisphereLight(0xfff4ea, 0x5f272d, 0.5))
 
     const camera = new THREE.PerspectiveCamera(28, 1, 0.01, 10)
     const controls = new OrbitControls(camera, canvas)
@@ -264,10 +280,13 @@ export default function Tote3D({ kind, surface, getDesignSvg, version, paint, on
     controls.autoRotate = false
     controls.autoRotateSpeed = 2.4
     let spinUntil = 0
+    let spinTimer = 0
+    let hintTimer = 0
     let dragging = false
     controls.addEventListener('start', () => {
       controls.autoRotate = false
       dragging = true
+      setHint(false)
     })
     controls.addEventListener('end', () => {
       dragging = false
@@ -569,33 +588,64 @@ export default function Tote3D({ kind, surface, getDesignSvg, version, paint, on
           renderer.domElement.removeEventListener('pointercancel', onUp)
         })
 
-        const dist = (size.y / 2 / Math.tan((camera.fov * Math.PI) / 360)) * 1.35
+        // La pieza llena casi todo el alto del recuadro
+        const dist = (size.y / 2 / Math.tan((camera.fov * Math.PI) / 360)) * 1.08
         camera.position.set(0, size.y * 0.05, dist)
         controls.target.set(0, 0, 0)
         controls.minDistance = dist * 0.6
-        controls.maxDistance = dist * 1.6
+        controls.maxDistance = dist * 1.8
         controls.update()
-        // Los shaders se compilan en paralelo, sin congelar la página; mientras tanto se ve "Cargando 3D…"
+
+        // La pieza aparece ya terminada: con su color y el diseño estampado (antes se veía lisa un momento)
+        mat.color.set(tints[surfaceRef.current] ?? '#ffffff')
+        const svg = getSvgRef.current()
+        if (svg) {
+          const v = versionRef.current
+          try {
+            const c = await rasterize(svg)
+            if (disposed) return
+            base = c
+            drawBase()
+            texture.needsUpdate = true
+            stamped.current = v
+          } catch {
+            /* sin diseño: se estampa en cuanto se pueda */
+          }
+        }
+        progress3D.set(0.93)
+        // Los shaders se compilan en paralelo, sin congelar la página; mientras tanto se ve el aviso de carga
         try {
           await renderer.compileAsync(scene, camera)
         } catch {
           /* sin compilación en paralelo: se compila en el primer cuadro */
         }
         if (disposed) return
-        ready = true
+        progress3D.set(0.98)
+        // Primer cuadro (sube texturas a la gráfica) todavía oculto; se muestra en el cuadro siguiente
         renderer.render(scene, camera)
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+        if (disposed) return
+        ready = true
         canvas.style.opacity = '1'
-        if (autoSpin) {
-          controls.autoRotate = true
-          spinUntil = performance.now() + 6000
-        }
         setStatus('listo')
         invalidate()
+        // El giro de presentación empieza cuando ya terminó de aparecer, para no competir con el fundido
+        if (autoSpin) {
+          hintTimer = window.setTimeout(() => !disposed && setHint(false), 6500)
+          spinTimer = window.setTimeout(() => {
+            if (disposed) return
+            controls.autoRotate = true
+            spinUntil = performance.now() + 5000
+            invalidate()
+          }, 700)
+        }
       })
       .catch(() => !disposed && setStatus('error'))
 
     return () => {
       disposed = true
+      window.clearTimeout(spinTimer)
+      window.clearTimeout(hintTimer)
       if (raf) cancelAnimationFrame(raf)
       io.disconnect()
       ro.disconnect()
@@ -617,7 +667,7 @@ export default function Tote3D({ kind, surface, getDesignSvg, version, paint, on
 
   // El diseño se vuelve a estampar cuando cambia (con una pequeña espera para no recalcular en cada trazo)
   useEffect(() => {
-    if (status !== 'listo') return
+    if (status !== 'listo' || stamped.current === version) return
     let cancelled = false
     const t = window.setTimeout(async () => {
       // Se prepara cuando el navegador está libre, para no robarle cuadros al giro ni al trazo
@@ -626,7 +676,10 @@ export default function Tote3D({ kind, surface, getDesignSvg, version, paint, on
       if (!svg || cancelled) return
       try {
         const c = await rasterize(svg)
-        if (!cancelled) api.current?.applyDesign(c)
+        if (!cancelled) {
+          api.current?.applyDesign(c)
+          stamped.current = version
+        }
       } catch {
         /* si falla, se queda el último diseño */
       }
@@ -645,8 +698,8 @@ export default function Tote3D({ kind, surface, getDesignSvg, version, paint, on
           Tu navegador no puede mostrar la vista 3D. Te dejamos la vista plana.
         </p>
       )}
-      {status === 'listo' && (
-        <p className="pointer-events-none absolute left-1/2 -translate-x-1/2 -bottom-1 m-0 whitespace-nowrap text-center text-crema/80 text-[11px] sm:text-[12px] tracking-[1.5px] uppercase font-semibold">
+      {status === 'listo' && (paint || hint) && (
+        <p className="pointer-events-none absolute left-1/2 -translate-x-1/2 -bottom-1 m-0 whitespace-nowrap text-center text-crema/80 text-[11px] sm:text-[12px] tracking-[1.5px] uppercase font-semibold jl-fade">
           {paint ? 'Pinta sobre el frente · arrastra el fondo para girarla' : 'Arrastra para girarla'}
         </p>
       )}
