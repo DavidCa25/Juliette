@@ -2,14 +2,18 @@
  * Vista 3D de las piezas: el cliente la gira con el dedo o el mouse y ve su diseño estampado al frente.
  * Con `paint`, además se puede pintar y poner stickers directo sobre la pieza en 3D.
  *
- * Rendimiento:
- * - three.js y los modelos solo se descargan al abrir la vista 3D (o al pasar sobre el botón "3D").
- * - Cada modelo se descarga una vez y queda en memoria: cambiar de pieza y regresar es instantáneo.
+ * Rendimiento (por qué no se traba):
+ * - three.js y el modelo se descargan en segundo plano cuando el navegador está libre, o al acercarse al botón "3D".
+ * - Todo el trabajo pesado se hace una sola vez por modelo y queda en memoria: recortar el área del estampado
+ *   (solo con los triángulos del frente, no los 20 mil) y medir la pieza. Cambiar de vista o regresar es instantáneo.
+ * - Los shaders se compilan en paralelo (`compileAsync`) antes del primer cuadro: abrir el 3D ya no congela la página.
  * - Solo se dibuja cuando algo cambia y la vista está en pantalla; fuera de pantalla queda en pausa.
+ * - La resolución interna se ajusta sola si el equipo no alcanza 60 cuadros por segundo.
+ * - El diseño se vuelve a estampar cuando el navegador está libre y nunca a media vuelta.
  */
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
@@ -24,23 +28,131 @@ const tints: Record<string, string> = { 'tote-natural': '#ffffff', 'tote-negra':
 
 export const has3D = (kind: string) => kind in MODELS
 
-// ---- Caché de modelos (se comparte entre todas las vistas 3D de la página) ----
-const cache = new Map<string, Promise<GLTF>>()
-function loadModel(kind: string) {
+/** Espera a que el navegador esté libre (sin pasar de `timeout`) para no competir con lo que el cliente está haciendo. */
+const idle = (timeout = 600) =>
+  new Promise<void>((res) => (typeof window.requestIdleCallback === 'function' ? window.requestIdleCallback(() => res(), { timeout }) : setTimeout(res, 1)))
+
+/** Todo lo que se calcula una sola vez por modelo y se comparte entre las vistas 3D de la página. */
+type Prepared = {
+  scene: THREE.Object3D
+  size: THREE.Vector3
+  frontZ: number
+  decalGeo: THREE.BufferGeometry
+  decalCenter: THREE.Vector3
+  decalW: number
+  decalH: number
+}
+
+const cache = new Map<string, Promise<Prepared>>()
+function prepare(kind: string): Promise<Prepared> {
   const url = MODELS[kind]
   if (!url) return Promise.reject(new Error('Sin modelo 3D'))
-  if (!cache.has(url)) {
+  let p = cache.get(url)
+  if (!p) {
     const loader = new GLTFLoader()
     loader.setMeshoptDecoder(MeshoptDecoder)
-    const p = loader.loadAsync(url)
+    p = loader.loadAsync(url).then(async (gltf) => {
+      await idle()
+      const root = gltf.scene
+      let mesh: THREE.Mesh | null = null
+      root.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh && !mesh) mesh = o as THREE.Mesh
+      })
+      if (!mesh) throw new Error('Modelo sin malla')
+      const m = mesh as THREE.Mesh
+      // Centra el modelo y ubica el frente del cuerpo (sin asas) para estampar el diseño
+      const box = new THREE.Box3().setFromObject(root)
+      root.position.sub(box.getCenter(new THREE.Vector3()))
+      root.updateMatrixWorld(true)
+      const size = box.getSize(new THREE.Vector3())
+      const pos = m.geometry.getAttribute('position')
+      const v = new THREE.Vector3()
+      let bodyTop = -Infinity
+      let frontZ = -Infinity
+      for (let i = 0; i < pos.count; i += 3) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld)
+        if (Math.abs(v.x) > size.x * 0.38) bodyTop = Math.max(bodyTop, v.y)
+        if (Math.abs(v.x) < size.x * 0.15 && v.y < 0) frontZ = Math.max(frontZ, v.z)
+      }
+      const bottom = -size.y / 2
+      const bodyH = bodyTop - bottom
+      const decalW = size.x * 0.8
+      const decalH = Math.min(bodyH * 0.9, (decalW * BH) / BW)
+      const decalCenter = new THREE.Vector3(0, bottom + bodyH * 0.5, frontZ)
+      await idle()
+      const decalGeo = new DecalGeometry(frontPatch(m, decalCenter, decalW, decalH), decalCenter, new THREE.Euler(0, 0, 0), new THREE.Vector3(decalW, decalH, size.z * 1.2))
+      return { scene: root, size, frontZ, decalGeo, decalCenter, decalW, decalH }
+    })
     p.catch(() => cache.delete(url))
     cache.set(url, p)
   }
-  return cache.get(url)!
+  return p
 }
-/** Descarga el modelo por adelantado (por ejemplo, al pasar el dedo o el mouse sobre el botón "3D"). */
+
+/**
+ * Solo los triángulos del frente que caen dentro del área del estampado, ya en coordenadas del mundo.
+ * Recortar el estampado contra unos cientos de triángulos en lugar de todo el modelo es decenas de veces más rápido.
+ */
+function frontPatch(m: THREE.Mesh, c: THREE.Vector3, w: number, h: number) {
+  const pos = m.geometry.getAttribute('position')
+  const nor = m.geometry.getAttribute('normal')
+  const index = m.geometry.getIndex()
+  const nm = new THREE.Matrix3().getNormalMatrix(m.matrixWorld)
+  const count = index ? index.count : pos.count
+  const P: number[] = []
+  const N: number[] = []
+  const a = new THREE.Vector3()
+  const n = new THREE.Vector3()
+  const tri = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
+  const idx = [0, 0, 0]
+  const mx = w * 0.55
+  const my = h * 0.55
+  for (let i = 0; i < count; i += 3) {
+    let inside = false
+    for (let k = 0; k < 3; k++) {
+      idx[k] = index ? index.getX(i + k) : i + k
+      tri[k].fromBufferAttribute(pos, idx[k]).applyMatrix4(m.matrixWorld)
+      if (Math.abs(tri[k].x - c.x) < mx && Math.abs(tri[k].y - c.y) < my && tri[k].z > c.z - w) inside = true
+    }
+    if (!inside) continue
+    for (let k = 0; k < 3; k++) {
+      a.copy(tri[k])
+      P.push(a.x, a.y, a.z)
+      n.fromBufferAttribute(nor, idx[k]).applyMatrix3(nm).normalize()
+      N.push(n.x, n.y, n.z)
+    }
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3))
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3))
+  const patch = new THREE.Mesh(g)
+  patch.updateMatrixWorld(true)
+  return patch
+}
+
+/** Descarga y prepara el modelo por adelantado (al pasar sobre el botón "3D" o cuando el navegador está libre). */
 export function preload(kind = 'tote') {
-  loadModel(kind).catch(() => undefined)
+  prepare(kind).catch(() => undefined)
+}
+
+/** Sombra suave bajo la pieza: la "asienta" en el fondo en lugar de dejarla flotando. */
+function contactShadow(w: number, d: number) {
+  const c = document.createElement('canvas')
+  c.width = c.height = 128
+  const ctx = c.getContext('2d')!
+  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64)
+  g.addColorStop(0, 'rgba(0,0,0,0.55)')
+  g.addColorStop(0.45, 'rgba(0,0,0,0.28)')
+  g.addColorStop(1, 'rgba(0,0,0,0)')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, 128, 128)
+  const tex = new THREE.CanvasTexture(c)
+  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false })
+  const geo = new THREE.PlaneGeometry(w, d)
+  const mesh = new THREE.Mesh(geo, mat)
+  mesh.rotation.x = -Math.PI / 2
+  mesh.renderOrder = -1
+  return { mesh, dispose: () => [tex, mat, geo].forEach((o) => o.dispose()) }
 }
 
 const [BX, BY, BW, BH] = DESIGN_BOX
@@ -56,10 +168,10 @@ async function rasterize(svg: SVGSVGElement) {
   const url = URL.createObjectURL(new Blob([await serializeWithFonts(clone)], { type: 'image/svg+xml;charset=utf-8' }))
   try {
     const img = new Image()
-    await new Promise<void>((res, rej) => {
-      img.onload = () => res()
-      img.onerror = () => rej(new Error('No se pudo preparar el diseño'))
-      img.src = url
+    img.decoding = 'async'
+    img.src = url
+    await img.decode().catch(() => {
+      throw new Error('No se pudo preparar el diseño')
     })
     const canvas = document.createElement('canvas')
     canvas.width = TEX_W
@@ -93,43 +205,66 @@ export default function Tote3D({ kind, surface, getDesignSvg, version, paint }: 
     if (!el) return
     let disposed = false
     let renderer: THREE.WebGLRenderer
-    // En pantallas de alta densidad el suavizado de bordes casi no se nota y cuesta mucho a la gráfica
     const dpr = window.devicePixelRatio || 1
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: dpr < 1.5, alpha: true, powerPreference: 'high-performance' })
+      // Suavizado de bordes siempre activo: sin él, las orillas de la tela y las asas se ven dentadas
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' })
     } catch {
       setStatus('error')
       return
     }
-    let ratio = Math.min(1.5, dpr)
+    // Hasta 2× en pantallas de alta densidad (más no se distingue y cuesta el doble); baja sola si el equipo no alcanza
+    const maxRatio = Math.min(2, dpr)
+    let ratio = maxRatio
     renderer.setPixelRatio(ratio)
     renderer.outputColorSpace = THREE.SRGBColorSpace
-    renderer.toneMapping = THREE.ACESFilmicToneMapping
-    renderer.toneMappingExposure = 1.05
-    renderer.domElement.style.display = 'block'
-    renderer.domElement.style.touchAction = 'none'
-    el.appendChild(renderer.domElement)
+    // Tono "neutral" (el de los visores de producto): respeta los colores del diseño en lugar de lavar los rojos
+    renderer.toneMapping = THREE.NeutralToneMapping
+    renderer.toneMappingExposure = 1
+    const canvas = renderer.domElement
+    canvas.style.display = 'block'
+    canvas.style.touchAction = 'none'
+    canvas.style.opacity = '0'
+    canvas.style.transition = 'opacity .45s ease'
+    el.appendChild(canvas)
 
     const scene = new THREE.Scene()
+    // Iluminación de estudio: la tela es mate, así que basta un mapa de entorno pequeño (64 px en lugar de 256)
     const pmrem = new THREE.PMREMGenerator(renderer)
-    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04, 0.1, 100, { size: 64 }).texture
+    pmrem.dispose()
     scene.environment = envTex
-    const key = new THREE.DirectionalLight(0xffffff, 1.6)
+    scene.environmentIntensity = 0.9
+    const key = new THREE.DirectionalLight(0xffffff, 1.5)
     key.position.set(0.6, 1.2, 1.4)
-    scene.add(key, new THREE.HemisphereLight(0xfff4ea, 0x5f272d, 0.6))
+    scene.add(key, new THREE.HemisphereLight(0xfff4ea, 0x5f272d, 0.55))
 
     const camera = new THREE.PerspectiveCamera(28, 1, 0.01, 10)
-    const controls = new OrbitControls(camera, renderer.domElement)
+    const controls = new OrbitControls(camera, canvas)
     controls.enablePan = false
     controls.enableDamping = true
     controls.dampingFactor = 0.08
     controls.minPolarAngle = Math.PI / 2 - 0.45
     controls.maxPolarAngle = Math.PI / 2 + 0.25
     // Al abrir da una vuelta corta para mostrar que se puede girar, y luego se queda quieta (sin gastar gráfica)
-    controls.autoRotate = !paintRef.current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const autoSpin = !paintRef.current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    controls.autoRotate = false
     controls.autoRotateSpeed = 2.4
     let spinUntil = 0
-    controls.addEventListener('start', () => (controls.autoRotate = false))
+    let dragging = false
+    controls.addEventListener('start', () => {
+      controls.autoRotate = false
+      dragging = true
+    })
+    controls.addEventListener('end', () => {
+      dragging = false
+      // Si un cambio de diseño esperó a que terminara el giro, se estampa ahora
+      if (pendingDesign) {
+        const c = pendingDesign
+        pendingDesign = null
+        api.current?.applyDesign(c)
+      }
+    })
     if (paintRef.current) {
       // Al pintar: giro más suave y sin poder voltearla de espaldas, para que el frente siempre quede a la vista
       controls.rotateSpeed = 0.55
@@ -138,31 +273,33 @@ export default function Tote3D({ kind, surface, getDesignSvg, version, paint }: 
     }
 
     // ---- Dibujo bajo demanda: solo cuando hay cambios y la vista está en pantalla ----
+    let ready = false
     let dirty = true
     let visible = true
     let raf = 0
     let liveTexture: THREE.CanvasTexture | null = null
     let texDirty = false
-    // Calidad adaptable: si los cuadros tardan demasiado, se baja la resolución interna
+    let pendingDesign: HTMLCanvasElement | null = null
+    // Calidad adaptable: si muchos cuadros tardan más de lo debido, se baja un escalón la resolución interna
     let last = 0
     let slow = 0
     let samples = 0
     const frame = (now: number) => {
       raf = 0
-      if (disposed || !visible || document.hidden) {
+      if (disposed || !ready || !visible || document.hidden) {
         last = 0
         return
       }
       if (controls.autoRotate && spinUntil && now > spinUntil) controls.autoRotate = false
       if (last) {
         samples++
-        if (now - last > 28) slow++
-        if (samples >= 30) {
-          if (slow > 12 && ratio > 1) {
-            ratio = 1
-            renderer.setPixelRatio(1)
+        if (now - last > 24) slow++
+        if (samples >= 40) {
+          if (slow > 16 && ratio > 1) {
+            ratio = Math.max(1, ratio - 0.5)
+            renderer.setPixelRatio(ratio)
             resize()
-          } else if (slow > 12) controls.autoRotate = false
+          } else if (slow > 16) controls.autoRotate = false
           samples = 0
           slow = 0
         }
@@ -196,13 +333,18 @@ export default function Tote3D({ kind, surface, getDesignSvg, version, paint }: 
     io.observe(el)
     const onVis = () => !document.hidden && invalidate()
     document.addEventListener('visibilitychange', onVis)
+    // Si el sistema le quita la gráfica a la página (pasa en celulares con muchas pestañas), se recupera sola
+    const onLost = (e: Event) => e.preventDefault()
+    const onRestored = () => invalidate()
+    canvas.addEventListener('webglcontextlost', onLost)
+    canvas.addEventListener('webglcontextrestored', onRestored)
 
     const resize = () => {
       const w = el.clientWidth
       const h = el.clientHeight
       renderer.setSize(w, h, false)
-      renderer.domElement.style.width = `${w}px`
-      renderer.domElement.style.height = `${h}px`
+      canvas.style.width = `${w}px`
+      canvas.style.height = `${h}px`
       camera.aspect = w / Math.max(1, h)
       camera.updateProjectionMatrix()
       invalidate()
@@ -211,14 +353,15 @@ export default function Tote3D({ kind, surface, getDesignSvg, version, paint }: 
     ro.observe(el)
     resize()
 
-    const owned: { dispose: () => void }[] = [envTex, pmrem]
+    const owned: { dispose: () => void }[] = [envTex]
     const teardownPaint: (() => void)[] = []
 
-    loadModel(kind)
-      .then((gltf) => {
+    prepare(kind)
+      .then(async (prep) => {
         if (disposed) return
+        const { size, frontZ, decalCenter, decalW, decalH } = prep
         // Copia del modelo en caché: la geometría y las texturas se comparten, el material es propio
-        const model = gltf.scene.clone(true)
+        const model = prep.scene.clone(true)
         let mesh: THREE.Mesh | null = null
         model.traverse((o) => {
           const m = o as THREE.Mesh
@@ -234,28 +377,13 @@ export default function Tote3D({ kind, surface, getDesignSvg, version, paint }: 
         if (!mesh) return setStatus('error')
         const m = mesh as THREE.Mesh
         const mat = m.material as THREE.MeshStandardMaterial
-
-        // Centra el modelo y ubica el frente del cuerpo (sin asas) para estampar el diseño
-        const box = new THREE.Box3().setFromObject(model)
-        const center = box.getCenter(new THREE.Vector3())
-        model.position.sub(center)
         scene.add(model)
         model.updateMatrixWorld(true)
-        const size = box.getSize(new THREE.Vector3())
-        const pos = m.geometry.getAttribute('position')
-        const v = new THREE.Vector3()
-        let bodyTop = -Infinity
-        let frontZ = -Infinity
-        for (let i = 0; i < pos.count; i += 3) {
-          v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld)
-          if (Math.abs(v.x) > size.x * 0.38) bodyTop = Math.max(bodyTop, v.y)
-          if (Math.abs(v.x) < size.x * 0.15 && v.y < 0) frontZ = Math.max(frontZ, v.z)
-        }
-        const bottom = -size.y / 2
-        const bodyH = bodyTop - bottom
-        const decalW = size.x * 0.8
-        const decalH = Math.min(bodyH * 0.9, (decalW * BH) / BW)
-        const decalCenter = new THREE.Vector3(0, bottom + bodyH * 0.5, frontZ)
+
+        const shadow = contactShadow(size.x * 1.7, Math.max(size.z, size.x * 0.35) * 2.2)
+        shadow.mesh.position.y = -size.y / 2 + size.y * 0.002
+        scene.add(shadow.mesh)
+        owned.push(shadow)
 
         // El diseño se dibuja en un lienzo que sirve de textura; al pintar se le agregan los trazos en vivo
         const texCanvas = document.createElement('canvas')
@@ -272,18 +400,22 @@ export default function Tote3D({ kind, surface, getDesignSvg, version, paint }: 
         texture.colorSpace = THREE.SRGBColorSpace
         texture.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy())
         const decalMat = new THREE.MeshStandardMaterial({ map: texture, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, roughness: 0.95, metalness: 0 })
-        const decalGeo = new DecalGeometry(m, decalCenter, new THREE.Euler(0, 0, 0), new THREE.Vector3(decalW, decalH, size.z * 1.2))
-        const decal = new THREE.Mesh(decalGeo, decalMat)
+        const decal = new THREE.Mesh(prep.decalGeo, decalMat)
         scene.add(decal)
-        owned.push(texture, decalMat, decalGeo)
+        owned.push(texture, decalMat)
 
         const drawBase = () => {
           texCtx.clearRect(0, 0, TEX_W, TEX_H)
           if (base) texCtx.drawImage(base, 0, 0)
         }
         api.current = {
-          applyDesign: (canvas) => {
-            base = canvas
+          applyDesign: (c) => {
+            // Nunca a media vuelta: subir la textura en pleno giro se nota como un tirón
+            if (dragging) {
+              pendingDesign = c
+              return
+            }
+            base = c
             drawBase()
             markTex()
           },
@@ -428,7 +560,20 @@ export default function Tote3D({ kind, surface, getDesignSvg, version, paint }: 
         controls.minDistance = dist * 0.6
         controls.maxDistance = dist * 1.6
         controls.update()
-        spinUntil = performance.now() + 6000
+        // Los shaders se compilan en paralelo, sin congelar la página; mientras tanto se ve "Cargando 3D…"
+        try {
+          await renderer.compileAsync(scene, camera)
+        } catch {
+          /* sin compilación en paralelo: se compila en el primer cuadro */
+        }
+        if (disposed) return
+        ready = true
+        renderer.render(scene, camera)
+        canvas.style.opacity = '1'
+        if (autoSpin) {
+          controls.autoRotate = true
+          spinUntil = performance.now() + 6000
+        }
         setStatus('listo')
         invalidate()
       })
@@ -440,11 +585,13 @@ export default function Tote3D({ kind, surface, getDesignSvg, version, paint }: 
       io.disconnect()
       ro.disconnect()
       document.removeEventListener('visibilitychange', onVis)
+      canvas.removeEventListener('webglcontextlost', onLost)
+      canvas.removeEventListener('webglcontextrestored', onRestored)
       teardownPaint.forEach((f) => f())
       controls.dispose()
       owned.forEach((o) => o.dispose())
       renderer.dispose()
-      renderer.domElement.remove()
+      canvas.remove()
       api.current = null
     }
   }, [kind])
@@ -456,16 +603,23 @@ export default function Tote3D({ kind, surface, getDesignSvg, version, paint }: 
   // El diseño se vuelve a estampar cuando cambia (con una pequeña espera para no recalcular en cada trazo)
   useEffect(() => {
     if (status !== 'listo') return
+    let cancelled = false
     const t = window.setTimeout(async () => {
+      // Se prepara cuando el navegador está libre, para no robarle cuadros al giro ni al trazo
+      await idle(400)
       const svg = getDesignSvg()
-      if (!svg) return
+      if (!svg || cancelled) return
       try {
-        api.current?.applyDesign(await rasterize(svg))
+        const c = await rasterize(svg)
+        if (!cancelled) api.current?.applyDesign(c)
       } catch {
         /* si falla, se queda el último diseño */
       }
-    }, painting ? 900 : 200)
-    return () => window.clearTimeout(t)
+    }, painting ? 900 : 180)
+    return () => {
+      cancelled = true
+      window.clearTimeout(t)
+    }
   }, [version, status, getDesignSvg, painting])
 
   return (

@@ -130,6 +130,21 @@ export default function Disena() {
   // Con el estudio abierto, la vista 3D de atrás se apaga (no se ve y gastaría gráfica)
   const show3d = view3d && surface.kind === 'tote' && !studioOpen
   const designVersion = useMemo(() => designLook(design), [design])
+  // Con la tote elegida, la vista 3D se descarga y prepara en segundo plano cuando el navegador está libre:
+  // así el botón "3D" abre al instante. No se hace con ahorro de datos o conexiones lentas.
+  const isTote = surface.kind === 'tote'
+  useEffect(() => {
+    if (!isTote) return
+    const net = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
+    if (net?.saveData || /2g/.test(net?.effectiveType ?? '')) return
+    const run = () => preload3D()
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(run, { timeout: 5000 })
+      return () => window.cancelIdleCallback(id)
+    }
+    const t = window.setTimeout(run, 2500)
+    return () => window.clearTimeout(t)
+  }, [isTote])
   const strokeCount = design.strokes?.length ?? 0
   const hasTwoSides = surface.kind === 'tote' || surface.kind === 'agenda' || surface.kind === 'sudadera'
   const estimate =
@@ -248,7 +263,7 @@ export default function Disena() {
             <Star size={14} color="#fdf6ee" className="jl-star absolute right-[10%] top-[20%]" delay="1.3s" />
             <Star size={18} color="#fad9cd" className="jl-star absolute right-[14%] bottom-[16%]" delay="2.2s" />
             {surface.kind === 'tote' && (
-              <div className="absolute top-[4%] right-[5%] z-10 flex p-1 rounded-full bg-[#2a0a10]/40 backdrop-blur-sm" role="group" aria-label="Tipo de vista">
+              <div className="absolute top-[4%] right-[5%] z-10 flex p-1 rounded-full bg-[#2a0a10]/60" role="group" aria-label="Tipo de vista">
                 {[
                   { v: false, l: 'Plano' },
                   { v: true, l: '3D' },

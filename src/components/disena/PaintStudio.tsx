@@ -270,7 +270,7 @@ export function PaintStudio({ open, onClose, design, setDesign, palette, surface
         {/* Lienzo */}
         <div className="jl-studio relative flex items-center justify-center p-3 sm:p-6 h-[50vh] lg:h-auto flex-none lg:min-h-0">
           {can3d && (
-            <div className="absolute top-3 left-3 z-10 flex p-1 rounded-full bg-[#2a0a10]/45 backdrop-blur-sm" role="group" aria-label="Dónde pintar">
+            <div className="absolute top-3 left-3 z-10 flex p-1 rounded-full bg-[#2a0a10]/60" role="group" aria-label="Dónde pintar">
               {(['plano', '3d'] as const).map((v) => (
                 <button
                   key={v}
