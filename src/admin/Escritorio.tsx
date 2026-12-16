@@ -31,7 +31,7 @@ function inicioSemana() {
   return d
 }
 
-export type Ir = { tab: 'pedidos' | 'productos' | 'boletin' | 'ajustes'; producto?: string; nueva?: boolean }
+export type Ir = { tab: 'sitio' | 'pedidos' | 'productos' | 'boletin' | 'ajustes'; producto?: string; nueva?: boolean }
 
 /**
  * Escritorio del panel: lo que la dueña necesita ver al entrar, sin formularios.
@@ -91,9 +91,12 @@ export function Escritorio({ name, draft, onChange, go }: { name: string; draft:
             {saludo}, <span className="italic">{name}</span>
           </h1>
         </div>
-        <button type="button" onClick={() => go({ tab: 'productos', nueva: true })} className="inline-flex items-center gap-2 min-h-[46px] px-6 rounded-full bg-borgona text-crema border-0 text-[14px] font-semibold cursor-pointer">
-          <span className="text-[20px] leading-none">+</span> Nueva pieza
-        </button>
+        <div className="flex flex-wrap gap-3">
+          <button type="button" onClick={() => go({ tab: 'sitio' })} className="min-h-[46px] px-5 rounded-full border border-[#e3c6bd] bg-transparent text-borgona text-[14px] font-semibold cursor-pointer">Editar el sitio</button>
+          <button type="button" onClick={() => go({ tab: 'productos', nueva: true })} className="inline-flex items-center gap-2 min-h-[46px] px-6 rounded-full bg-borgona text-crema border-0 text-[14px] font-semibold cursor-pointer">
+            <span className="text-[20px] leading-none">+</span> Nueva pieza
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
@@ -188,7 +191,7 @@ export function Escritorio({ name, draft, onChange, go }: { name: string; draft:
             <div className="grid grid-cols-2 gap-2">
               {[
                 { l: 'Subir una pieza nueva', a: () => go({ tab: 'productos', nueva: true }) },
-                { l: 'Ver tus productos', a: () => go({ tab: 'productos' }) },
+                { l: 'Cambiar la portada', a: () => go({ tab: 'sitio' }) },
                 { l: 'Escribir un boletín', a: () => go({ tab: 'boletin' }) },
                 { l: 'Envíos y pagos', a: () => go({ tab: 'ajustes' }) },
               ].map((t) => (

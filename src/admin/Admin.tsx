@@ -5,6 +5,7 @@ import { Star, btnPrimary } from '../components/ui'
 import { api, authClient, slugify, type AdminContent, type AdminProduct, type Me } from './client'
 import { Productos } from './Productos'
 import { Escritorio } from './Escritorio'
+import { EditorSitio } from './EditorSitio'
 import { SettingsEditor } from './SettingsEditor'
 import { Stats } from './Stats'
 import { Newsletter } from './Newsletter'
@@ -111,10 +112,11 @@ function NoAccess({ email }: { email: string }) {
   )
 }
 
-type Tab = 'escritorio' | 'pedidos' | 'productos' | 'categorias' | 'boletin' | 'estadisticas' | 'ajustes'
+type Tab = 'escritorio' | 'sitio' | 'pedidos' | 'productos' | 'categorias' | 'boletin' | 'estadisticas' | 'ajustes'
 
 const ICON: Record<Tab, string> = {
   escritorio: 'M3 11l9-7 9 7M5 10v10h14V10',
+  sitio: 'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3',
   pedidos: 'M6 7h12l-1 13H7zM9 7a3 3 0 0 1 6 0',
   productos: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   categorias: 'M4 6h16M4 12h16M4 18h10',
@@ -122,7 +124,7 @@ const ICON: Record<Tab, string> = {
   estadisticas: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
   ajustes: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2',
 }
-const LABEL: Record<Tab, string> = { escritorio: 'Escritorio', pedidos: 'Pedidos', productos: 'Productos', categorias: 'Categorías', boletin: 'Boletín', estadisticas: 'Estadísticas', ajustes: 'Ajustes' }
+const LABEL: Record<Tab, string> = { escritorio: 'Escritorio', sitio: 'Editar el sitio', pedidos: 'Pedidos', productos: 'Productos', categorias: 'Categorías', boletin: 'Boletín', estadisticas: 'Estadísticas', ajustes: 'Ajustes' }
 const TABS = Object.keys(LABEL) as Tab[]
 
 function Icon({ d }: { d: string }) {
@@ -241,13 +243,13 @@ function Dashboard({ me }: { me: Extract<Me, { signedIn: true }> }) {
     </div>
   )
 
-  const frame = (content: React.ReactNode, bar: React.ReactNode = null) => (
+  const frame = (content: React.ReactNode, bar: React.ReactNode = null, wide = false) => (
     <div className="min-h-dvh bg-[#f7eee6] text-borgona font-sans lg:flex">
       {sidebar}
       <div className="flex-1 min-w-0 flex flex-col">
         {mobileNav}
         {bar}
-        <main className="flex-1 px-4 sm:px-8 lg:px-10 py-6 lg:py-8 max-w-[1240px] w-full">{content}</main>
+        <main className={`flex-1 px-4 sm:px-8 lg:px-10 py-6 lg:py-8 w-full ${wide ? '' : 'max-w-[1240px]'}`}>{content}</main>
       </div>
     </div>
   )
@@ -380,6 +382,8 @@ function Dashboard({ me }: { me: Extract<Me, { signedIn: true }> }) {
             if (to.producto) setEditing(to.producto)
           }}
         />
+      ) : tab === 'sitio' ? (
+        <EditorSitio draft={draft} onChange={setDraft} />
       ) : tab === 'productos' ? (
         <Productos
           products={draft.products}
@@ -407,7 +411,7 @@ function Dashboard({ me }: { me: Extract<Me, { signedIn: true }> }) {
     </div>
   )
 
-  return frame(content, bar)
+  return frame(content, bar, tab === 'sitio')
 }
 
 /** Encabezado común de las secciones que todavía usan sus propias pantallas. */

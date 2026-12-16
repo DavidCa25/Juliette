@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { T } from '../../lib/homeContent'
 
 /**
  * Sección Proceso: "del boceto a la pieza" en una sola imagen que se desliza.
@@ -105,12 +106,9 @@ export function ProcesoComparador() {
       </div>
 
       <div className="flex-[1_1_380px] min-w-0 flex flex-col gap-7">
-        <p className="m-0 jl-eyebrow">Proceso</p>
-        <h2 className="m-0 font-display font-light text-[clamp(46px,5.2vw,80px)] leading-[.95]">
-          Del boceto
-          <br />a la <span className="italic">pieza</span>
-        </h2>
-        <p className="m-0 text-[15px] leading-[1.7] max-w-[440px]">Desliza sobre la tote para ver cómo un trazo a lápiz se convierte en una pieza pintada a mano.</p>
+        <T k="proceso.eyebrow" as="p" className="m-0 jl-eyebrow" />
+        <T k="proceso.titulo" as="h2" className="m-0 font-display font-light text-[clamp(46px,5.2vw,80px)] leading-[.95]" />
+        <T k="proceso.texto" as="p" className="m-0 text-[15px] leading-[1.7] max-w-[440px]" />
         <ol className="m-0 p-0 list-none flex flex-col gap-2">
           {pasos.map((p, i) => (
             <li key={p.t}>
