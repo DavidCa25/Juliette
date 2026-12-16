@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, type CSSProperties, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { customPricing, site } from '../config/site'
@@ -11,18 +11,15 @@ import { useCart } from '../state/cart'
 import { MotifArt, ToteCanvas, shrinkImage, svgToPng } from '../components/disena/ToteCanvas'
 import { PaintStudio } from '../components/disena/PaintStudio'
 
-// La vista 3D (three.js + modelo) solo se descarga si el cliente la abre
-const Tote3D = lazy(() => import('../components/disena/Tote3D'))
-const preload3D = () => {
-  import('../components/disena/Tote3D').then((m) => m.preload('tote')).catch(() => undefined)
-}
+// La vista 3D (three.js + modelo) se descarga aparte: en segundo plano o al abrirla
+import { Vista3D, preload3D } from '../components/disena/Vista3D'
 import { Arrow, Star, btnPrimary, container } from '../components/ui'
 import { Aviso, AvisoOpciones, agendaNotes, fitCopy } from '../components/Aviso'
 
 const KEY = 'jl-design-v1'
 const steps = [
   { id: 'lienzo', label: 'Pieza', q: '¿Sobre qué pintamos?', hint: 'Julietté pinta procesos, no solo bolsas. Elige la pieza que quieres convertir en arte; si imaginas otra, cuéntanos en los detalles.' },
-  { id: 'inspiracion', label: 'Inspiración', q: '¿Qué te inspira?', hint: 'Elige el motivo que dará vida a tu pieza. Todo se pinta a mano, así que el resultado final tendrá su propio carácter.' },
+  { id: 'inspiracion', label: 'Motivo', q: '¿Qué te inspira?', hint: 'Elige el motivo que dará vida a tu pieza. Todo se pinta a mano, así que el resultado final tendrá su propio carácter.' },
   { id: 'color', label: 'Color', q: 'Elige tu paleta', hint: 'Los tonos con los que trabajaremos el pincel. Puedes cambiarla cuantas veces quieras.' },
   { id: 'palabras', label: 'Palabras', q: '¿Quieres escribir algo?', hint: 'Un nombre, una fecha, una frase que solo tú entiendes. Opcional.' },
   { id: 'detalles', label: 'Detalles', q: 'Últimos detalles', hint: 'Cuéntanos para qué es y cuándo la necesitas. Si tienes una referencia, súbela aquí.' },
@@ -69,9 +66,23 @@ export default function Disena() {
   // Estudio de pintura a mano (ventana a pantalla completa)
   const [studioOpen, setStudioOpen] = useState(false)
   const [view3d, setView3d] = useState(false)
+  // La vista plana se queda a la vista hasta que el 3D ya se ve (nunca un recuadro vacío mientras carga)
+  const [ready3d, setReady3d] = useState(false)
   const designRef = useRef<SVGSVGElement>(null)
   const getDesignSvg = useCallback(() => designRef.current, [])
   const [busy, setBusy] = useState(false)
+  // En escritorio el estudio ocupa exactamente el alto que queda bajo el encabezado: sin scroll para ver la pieza y los pasos
+  const workRef = useRef<HTMLDivElement>(null)
+  const [workH, setWorkH] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const fit = () => {
+      const el = workRef.current
+      if (el) setWorkH(Math.round(window.innerHeight - (el.getBoundingClientRect().top + window.scrollY)))
+    }
+    fit()
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [])
   const svgRef = useRef<SVGSVGElement>(null)
   const headRef = useRef<HTMLHeadingElement>(null)
   const { add } = useCart()
@@ -130,6 +141,9 @@ export default function Disena() {
   // Con el estudio abierto, la vista 3D de atrás se apaga (no se ve y gastaría gráfica)
   const show3d = view3d && surface.kind === 'tote' && !studioOpen
   const designVersion = useMemo(() => designLook(design), [design])
+  useEffect(() => {
+    if (!show3d) setReady3d(false)
+  }, [show3d])
   // Con la tote elegida, la vista 3D se descarga y prepara en segundo plano cuando el navegador está libre:
   // así el botón "3D" abre al instante. No se hace con ahorro de datos o conexiones lentas.
   const isTote = surface.kind === 'tote'
@@ -236,116 +250,104 @@ export default function Disena() {
     openWhatsApp(['Hola, Julietté. Creé este diseño en su sitio y me gustaría un boceto:', '', ...describeDesign(design).map((l) => `• ${l}`)].join('\n'))
   }
 
+  const loading3d = show3d && !ready3d
   return (
-    <div className="pb-[clamp(72px,9vw,130px)]">
-      <section className={`${container} pt-[clamp(16px,3vw,40px)] pb-[clamp(32px,4vw,56px)] flex flex-wrap items-end justify-between gap-8`}>
-        <div className="flex flex-col gap-5 max-w-[760px]">
-          <p className="jl-fade m-0 flex items-center gap-[14px] jl-eyebrow">
-            <span className="w-11 h-px bg-borgona" />
-            Diseña la tuya
-          </p>
-          <h1 className="m-0 font-display font-light text-[clamp(52px,7vw,112px)] leading-[.9] tracking-[-1px]">
-            <span className="jl-word"><span>Crea una pieza</span></span>
-            <br />
-            <span className="jl-word"><span className="italic" style={{ animationDelay: '.15s' }}>que solo existe</span></span>{' '}
-            <span className="jl-word"><span style={{ animationDelay: '.3s' }}>para ti.</span></span>
-          </h1>
+    <div
+      ref={workRef}
+      style={workH ? ({ '--jl-work': `${workH}px` } as CSSProperties) : undefined}
+      className={`${container} pt-2 lg:pt-3 pb-4 lg:pb-6 lg:h-[var(--jl-work,calc(100dvh-150px))] lg:min-h-[600px] flex flex-col lg:grid lg:grid-cols-[minmax(0,1.38fr)_minmax(380px,1fr)] gap-4 lg:gap-10`}
+    >
+      {/* Vista previa: en escritorio ocupa todo el alto disponible; en celular, casi media pantalla */}
+      <div className="jl-studio relative flex-none h-[min(36svh,320px)] sm:h-[min(56svh,520px)] lg:h-full rounded-[24px] lg:rounded-[28px] overflow-hidden">
+        <Star size={20} color="#fad9cd" className="jl-star absolute left-[7%] top-[22%]" />
+        <Star size={13} color="#fdf6ee" className="jl-star absolute right-[9%] top-[30%]" delay="1.3s" />
+        <Star size={16} color="#fad9cd" className="jl-star absolute right-[12%] bottom-[18%]" delay="2.2s" />
+        <div className="absolute left-5 top-4 lg:left-8 lg:top-7 z-10 flex flex-col gap-[6px] pointer-events-none">
+          <h1 className="m-0 text-[10.5px] lg:text-[11px] tracking-[3px] uppercase font-semibold text-rosa">Diseña la tuya</h1>
+          <span className="hidden sm:block font-display italic text-crema text-[clamp(24px,2.3vw,34px)] leading-none">Tu pieza, en vivo</span>
         </div>
-        <p className="jl-fade m-0 max-w-[380px] text-[16px] leading-[1.7]" style={{ animationDelay: '.4s' }}>
-          Tote, sudadera, cuadro o agenda: elige, combina y escribe. Mientras decides, tu pieza se pinta en vivo. Después, Julietté la convierte en un boceto y la pinta a mano para ti.
-        </p>
-      </section>
-
-      <div className={`${container} flex flex-wrap gap-[clamp(28px,5vw,80px)] items-start`}>
-        <div className={`flex-[1_1_460px] min-w-0 lg:sticky lg:top-6`}>
-          <div className={`jl-studio relative rounded-[32px] overflow-hidden px-[6%] pt-[6%] pb-[3%]`}>
-            <Star size={22} color="#fad9cd" className="jl-star absolute left-[8%] top-[9%]" />
-            <Star size={14} color="#fdf6ee" className="jl-star absolute right-[10%] top-[20%]" delay="1.3s" />
-            <Star size={18} color="#fad9cd" className="jl-star absolute right-[14%] bottom-[16%]" delay="2.2s" />
-            {surface.kind === 'tote' && (
-              <div className="absolute top-[4%] right-[5%] z-10 flex p-1 rounded-full bg-[#2a0a10]/60" role="group" aria-label="Tipo de vista">
-                {[
-                  { v: false, l: 'Plano' },
-                  { v: true, l: '3D' },
-                ].map((o) => (
-                  <button
-                    key={o.l}
-                    type="button"
-                    aria-pressed={view3d === o.v}
-                    // Al acercarse al botón "3D" se empieza a descargar el modelo para que abra casi al instante
-                    onPointerEnter={o.v ? preload3D : undefined}
-                    onFocus={o.v ? preload3D : undefined}
-                    onTouchStart={o.v ? preload3D : undefined}
-                    onClick={() => {
-                      setView3d(o.v)
-                      if (o.v) track('design_step', { step: 'vista-3d', surface: design.surface })
-                    }}
-                    className={`h-9 px-4 rounded-full border-0 text-[12px] font-semibold tracking-[1px] cursor-pointer transition-colors ${view3d === o.v ? 'bg-crema text-borgona' : 'bg-transparent text-crema'}`}
-                  >
-                    {o.l}
-                  </button>
-                ))}
-              </div>
-            )}
-            <div className="relative max-w-[520px] mx-auto">
-              <div className={show3d ? 'invisible' : undefined}>
-                <ToteCanvas ref={svgRef} design={design} />
-              </div>
-              {show3d && (
-                <Suspense fallback={<p className="absolute inset-0 m-0 flex items-center justify-center text-crema text-[13px] tracking-[2px] uppercase font-semibold">Cargando 3D…</p>}>
-                  <Tote3D kind={surface.kind} getDesignSvg={getDesignSvg} version={designVersion} surface={design.surface} />
-                </Suspense>
-              )}
-            </div>
-            {show3d && (
-              <div className="hidden" aria-hidden="true">
-                <ToteCanvas ref={designRef} design={design} layer="design" />
-              </div>
-            )}
-            <div className={`flex items-center justify-between gap-3 pt-3 text-crema text-[12px] tracking-[2px] uppercase font-semibold`}>
-              <span>Vista previa · ilustrativa</span>
-              <span aria-live="polite" className={`transition-opacity duration-500 ${saved ? 'opacity-100' : 'opacity-0'}`}>Guardado</span>
-            </div>
+        {surface.kind === 'tote' && (
+          <div className="absolute top-3 right-3 lg:top-6 lg:right-6 z-10 flex p-1 rounded-full bg-[#2a0a10]/60" role="group" aria-label="Tipo de vista">
+            {[
+              { v: false, l: 'Plano' },
+              { v: true, l: '3D' },
+            ].map((o) => (
+              <button
+                key={o.l}
+                type="button"
+                aria-pressed={view3d === o.v}
+                // Al acercarse al botón "3D" se empieza a descargar el modelo para que abra casi al instante
+                onPointerEnter={o.v ? preload3D : undefined}
+                onFocus={o.v ? preload3D : undefined}
+                onTouchStart={o.v ? preload3D : undefined}
+                onClick={() => {
+                  setView3d(o.v)
+                  if (o.v) track('design_step', { step: 'vista-3d', surface: design.surface })
+                }}
+                className={`h-9 px-4 rounded-full border-0 text-[12px] font-semibold tracking-[1px] cursor-pointer transition-colors ${view3d === o.v ? 'bg-crema text-borgona' : 'bg-transparent text-crema'}`}
+              >
+                {o.l}
+              </button>
+            ))}
           </div>
-          <div className={`flex flex-wrap gap-x-8 gap-y-3 pt-5 text-[14px] font-semibold`}>
-            <button type="button" onClick={download} disabled={busy} className="jl-link bg-transparent border-0 p-0 text-borgona cursor-pointer">
+        )}
+        <div className="absolute inset-x-4 top-14 bottom-12 lg:top-24 lg:bottom-16 flex items-center justify-center">
+          {/* La pieza se ajusta al alto disponible, conservando su proporción */}
+          <div className="relative h-full max-w-full aspect-[600/740]">
+            <div aria-hidden={show3d && ready3d} className={`transition-[opacity,visibility,filter] duration-500 ${show3d && ready3d ? 'opacity-0 invisible' : loading3d ? 'opacity-35 blur-[2px]' : ''}`}>
+              <ToteCanvas ref={svgRef} design={design} />
+            </div>
+            {show3d && <Vista3D kind={surface.kind} getDesignSvg={getDesignSvg} version={designVersion} surface={design.surface} onReady={setReady3d} />}
+          </div>
+        </div>
+        {show3d && (
+          <div className="hidden" aria-hidden="true">
+            <ToteCanvas ref={designRef} design={design} layer="design" />
+          </div>
+        )}
+        <div className="absolute left-5 right-5 bottom-3 lg:left-8 lg:right-8 lg:bottom-6 z-10 flex items-center justify-between gap-4 text-[12px] lg:text-[13px] font-semibold">
+          <div className="flex gap-5 lg:gap-7">
+            <button type="button" onClick={download} disabled={busy} className="jl-link bg-transparent border-0 p-0 text-crema cursor-pointer">
               Descargar mi boceto
             </button>
-            <button type="button" onClick={() => { setDesign(defaultDesign); go(0) }} className="jl-link bg-transparent border-0 p-0 text-borgona cursor-pointer">
+            <button type="button" onClick={() => { setDesign(defaultDesign); go(0) }} className="jl-link bg-transparent border-0 p-0 text-crema cursor-pointer">
               Empezar de nuevo
             </button>
           </div>
+          <span className="hidden sm:inline text-[10.5px] tracking-[2px] uppercase text-rosa">Vista previa · ilustrativa</span>
+        </div>
+      </div>
+
+      {/* Pasos: en escritorio el contenido largo se desplaza dentro de esta columna y los botones quedan fijos abajo */}
+      <div className="min-w-0 flex flex-col lg:h-full lg:min-h-0">
+        <div className="flex items-baseline justify-between gap-4 text-[10.5px] lg:text-[11px] tracking-[2px] uppercase font-semibold">
+          <span>
+            Paso {step + 1} de {steps.length}
+            <span className="lg:hidden"> · {s.label}</span>
+          </span>
+          <span aria-live="polite" className={`text-vino transition-opacity duration-500 ${saved ? 'opacity-100' : 'opacity-0'}`}>Guardado</span>
+        </div>
+        <ol className="m-0 mt-3 p-0 list-none grid grid-cols-6 gap-[6px]" aria-label="Pasos">
+          {steps.map((st, i) => (
+            <li key={st.id}>
+              <button type="button" onClick={() => go(i)} aria-current={i === step ? 'step' : undefined} aria-label={`Paso ${i + 1}: ${st.label}`} className="w-full min-h-[24px] bg-transparent border-0 p-0 text-left text-borgona cursor-pointer flex flex-col gap-2">
+                <span className={`h-[3px] rounded-full transition-colors duration-500 ${i <= step ? 'bg-borgona' : 'bg-borgona/20'}`} />
+                <span className={`hidden lg:inline text-[10.5px] tracking-[1.2px] uppercase truncate ${i === step ? 'font-bold' : 'font-medium opacity-70'}`}>{st.label}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+
+        <div key={s.id} className="jl-fade mt-4 lg:mt-6 flex flex-col gap-1 lg:gap-2">
+          <h2 ref={headRef} tabIndex={-1} className="m-0 font-display font-light text-[clamp(28px,3.2vw,48px)] leading-[1] outline-none">
+            {s.q}
+          </h2>
+          <p className="m-0 text-[12.5px] lg:text-[14px] leading-[1.55] max-w-[520px] line-clamp-2 lg:line-clamp-none">{s.hint}</p>
         </div>
 
-        <div className="flex-[1_1_480px] min-w-0 flex flex-col gap-8">
-          <ol className="m-0 p-0 list-none grid grid-cols-6 gap-2" aria-label="Pasos">
-            {steps.map((st, i) => (
-              <li key={st.id}>
-                <button type="button" onClick={() => go(i)} aria-current={i === step ? 'step' : undefined} aria-label={`Paso ${i + 1}: ${st.label}`} className="w-full bg-transparent border-0 p-0 text-left text-borgona cursor-pointer flex flex-col gap-2">
-                  <span className={`h-[3px] rounded-full transition-colors duration-500 ${i <= step ? 'bg-borgona' : 'bg-borgona/20'}`} />
-                  <span className={`text-[11px] sm:text-[12px] tracking-[1.5px] uppercase ${i === step ? 'font-bold' : 'font-medium opacity-70'}`}>
-                    {/* En celular solo cabe el número; el nombre del paso actual va debajo */}
-                    <span className="sm:hidden">0{i + 1}</span>
-                    <span className="hidden sm:inline">0{i + 1} · {st.label}</span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ol>
-          <p className="sm:hidden m-0 -mt-4 text-[11px] tracking-[1.5px] uppercase font-semibold">
-            Paso {step + 1} de {steps.length} · {s.label}
-          </p>
-
-          <div key={s.id} className="jl-fade flex flex-col gap-3">
-            <h2 ref={headRef} tabIndex={-1} className="m-0 font-display font-light text-[clamp(40px,4.4vw,64px)] leading-[.98] outline-none">
-              {s.q}
-            </h2>
-            <p className="m-0 text-[15px] leading-[1.7] max-w-[520px]">{s.hint}</p>
-          </div>
-
-          <div key={`body-${s.id}`} className="jl-fade" style={{ animationDelay: '.08s' }}>
+        <div key={`body-${s.id}`} className="jl-fade mt-3 lg:mt-5 lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:-mx-2 lg:px-2 lg:pb-3" style={{ animationDelay: '.08s' }}>
             {s.id === 'lienzo' && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-px-5 -mx-5 px-5 pb-1 lg:mx-0 lg:px-0 lg:pb-0 lg:grid lg:grid-cols-3 lg:overflow-visible">
                 {pieceCards.map((sf) => {
                   // La sudadera es una sola tarjeta: al tocarla se abre una ventana para elegir el color
                   const isGarment = sf.kind === 'sudadera'
@@ -355,14 +357,14 @@ export default function Disena() {
                       key={sf.id}
                       active={isGarment ? garment : design.surface === sf.id}
                       onClick={() => (isGarment ? setGarmentOpen(true) : pickSurface(sf.id))}
-                      className="rounded-[22px] p-3 flex flex-col gap-3"
+                      className="w-[118px] flex-none snap-start lg:w-auto rounded-[18px] p-2 flex flex-col gap-2"
                     >
-                      <span className="jl-studio rounded-[16px] overflow-hidden px-3 pt-3 block" aria-hidden="true">
-                        <ToteCanvas design={{ ...design, surface: current }} />
+                      <span className="jl-studio rounded-[13px] overflow-hidden h-[92px] lg:h-[clamp(92px,15vh,150px)] pt-2 flex justify-center" aria-hidden="true">
+                        <span className="block h-full aspect-[600/740]"><ToteCanvas design={{ ...design, surface: current }} /></span>
                       </span>
-                      <span className="flex flex-col gap-1 px-1 pb-1">
-                        <span className="text-[15px] font-semibold">{isGarment ? 'Sudadera con gorro' : sf.name}</span>
-                        <span className="text-[12px] leading-snug">{isGarment ? (garment ? surface.name : 'Beige o negra') : sf.sub}</span>
+                      <span className="flex flex-col gap-[2px] px-1 pb-1">
+                        <span className="text-[13px] font-semibold leading-tight">{isGarment ? 'Sudadera' : sf.name}</span>
+                        <span className="text-[11px] leading-snug">{isGarment ? (garment ? surface.name : 'Beige o negra') : sf.sub}</span>
                       </span>
                     </Choice>
                   )
@@ -515,19 +517,19 @@ export default function Disena() {
             )}
 
             {s.id === 'inspiracion' && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <div className="flex gap-3 overflow-x-auto snap-x snap-mandatory scroll-px-5 -mx-5 px-5 pb-1 lg:mx-0 lg:px-0 lg:pb-0 lg:grid lg:grid-cols-3 lg:overflow-visible">
                 {motifs.map((m) => (
-                  <Choice key={m.id} active={design.motif === m.id} onClick={() => { set('motif', m.id); if (m.id === 'lienzo') setStudioOpen(true) }} className="rounded-[22px] p-4 flex flex-col gap-3">
-                    <svg viewBox="-130 -140 260 280" className="w-full h-[110px]" aria-hidden="true">
+                  <Choice key={m.id} active={design.motif === m.id} onClick={() => { set('motif', m.id); if (m.id === 'lienzo') setStudioOpen(true) }} className="w-[118px] flex-none snap-start lg:w-auto rounded-[18px] p-3 flex flex-col gap-2">
+                    <svg viewBox="-130 -140 260 280" className="w-full h-[60px] lg:h-[clamp(64px,9vh,100px)]" aria-hidden="true">
                       {m.id === 'solo-texto' ? (
                         <text textAnchor="middle" dominantBaseline="middle" fontFamily="'Pinyon Script', cursive" fontSize={74} fill={palette[0]}>Aa</text>
                       ) : (
                         <MotifArt motif={m.id} colors={palette} reference={design.reference} />
                       )}
                     </svg>
-                    <span className="flex flex-col gap-1">
-                      <span className="text-[15px] font-semibold">{m.name}</span>
-                      <span className="text-[12px] leading-snug">{m.sub}</span>
+                    <span className="flex flex-col gap-[2px]">
+                      <span className="text-[13px] font-semibold leading-tight">{m.name}</span>
+                      <span className="text-[11px] leading-snug">{m.sub}</span>
                     </span>
                   </Choice>
                 ))}
@@ -678,16 +680,17 @@ export default function Disena() {
             )}
           </div>
 
-          <div className="flex items-center justify-between gap-4 border-t border-borgona pt-6">
-            <button type="button" onClick={() => go(step - 1)} disabled={step === 0} className="jl-link bg-transparent border-0 p-0 text-borgona text-[15px] font-semibold cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed">
-              Atrás
+        {/* En celular la barra queda pegada abajo de la pantalla; en escritorio, al pie de la columna */}
+        <div className="sticky bottom-0 z-20 -mx-5 px-5 py-3 mt-5 bg-crema border-t border-borgona/20 lg:static lg:mx-0 lg:px-0 lg:py-0 lg:pt-4 lg:mt-3 lg:border-borgona flex items-center justify-between gap-4">
+          <button type="button" onClick={() => go(step - 1)} disabled={step === 0} className="jl-link min-h-[44px] bg-transparent border-0 p-0 text-borgona text-[15px] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">
+            Atrás
+          </button>
+          {estimate !== null && step < steps.length - 1 && <span className="hidden sm:inline text-[13px]">Desde <strong>{money(estimate)}</strong></span>}
+          {step < steps.length - 1 && (
+            <button type="button" onClick={() => go(step + 1)} className={btnPrimary}>
+              {step === steps.length - 2 ? 'Ver mi pieza' : 'Siguiente'} <Arrow />
             </button>
-            {step < steps.length - 1 && (
-              <button type="button" onClick={() => go(step + 1)} className={btnPrimary}>
-                {step === steps.length - 2 ? 'Ver mi pieza' : 'Siguiente'} <Arrow />
-              </button>
-            )}
-          </div>
+          )}
         </div>
       </div>
     </div>

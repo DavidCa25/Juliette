@@ -55,6 +55,8 @@
 @keyframes jl-sheet { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes jl-card { from { opacity: 0; transform: translateY(16px) scale(.97); } to { opacity: 1; transform: none; } }
 @keyframes jl-swing { 0% { transform: rotate(-9deg); } 40% { transform: rotate(6deg); } 70% { transform: rotate(-3deg); } 100% { transform: rotate(0); } }
+@keyframes jl-orbit { to { transform: rotate(360deg); } }
+@keyframes jl-breathe { 0%, 100% { opacity: .7; } 50% { opacity: 1; } }
 
 @layer components {
   .jl-word { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .06em; }
@@ -117,6 +119,9 @@
   .jl-aviso { animation: jl-sheet .55s var(--ease-expo) both; }
   @media (min-width: 640px) { .jl-aviso { animation: jl-card .55s var(--ease-expo) both; } }
   .jl-swing { transform-origin: 50% 0; animation: jl-swing 1.6s var(--ease-expo) .15s both; }
+  /* Carga del 3D: un punto recorre el anillo de avance y el isotipo respira */
+  .jl-orbit { transform-origin: 50% 50%; animation: jl-orbit 2.4s linear infinite; }
+  .jl-breathe { animation: jl-breathe 2.2s ease-in-out infinite; }
   .jl-studio { background: radial-gradient(ellipse 60% 55% at 50% 40%, #7a3a41 0%, #5f272d 60%, #4d1d23 100%); }
 
   .jl-range { accent-color: var(--color-borgona); height: 28px; cursor: pointer; }
